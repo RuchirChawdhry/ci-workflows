@@ -17,6 +17,12 @@ on:
       screenshots:
         type: boolean
         default: false
+      showcase-repository:
+        type: string
+        default: ''
+      showcase-ref:
+        type: string
+        default: ''
 permissions:
   contents: read
 jobs:
@@ -120,6 +126,21 @@ jobs:
         uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
         with:
           version: 3.42.1
+      - name: Check out screenshot showcase
+        if: inputs.screenshots && inputs.showcase-repository != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.showcase-repository }}
+          ref: ${{ inputs.showcase-ref }}
+          path: showcase
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Add screenshot feature fixtures
+        if: inputs.screenshots && inputs.showcase-repository != ''
+        run: |
+          cp -n "$PROJECT"/examples/* showcase/
+          echo "Showcase revision: $(git -C showcase rev-parse HEAD)"
+          echo "SHOWCASE_WORKSPACE=$(cygpath -w "$GITHUB_WORKSPACE/showcase")" >> "$GITHUB_ENV"
       - name: Extension host tests
         working-directory: ${{ env.PROJECT }}
         env:
