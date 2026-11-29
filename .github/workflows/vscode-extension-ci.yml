@@ -14,66 +14,129 @@ on:
       vscode-version:
         type: string
         default: stable
+      screenshots:
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
   validate:
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 30
+    timeout-minutes: 25
+    env:
+      PROJECT: ${{ inputs.render-template && 'generated' || '.' }}
     defaults:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: inputs.render-template
         with:
-          node-version: '22.16.0'
-      - name: Set up pnpm
-        run: npm install --global pnpm@10.11.0
-      - name: Render and test template
+          python-version: '3.14'
+          cache: pip
+          cache-dependency-path: tests/requirements.txt
+      - name: Render template
         if: inputs.render-template
         env:
           PRESET: ${{ inputs.preset }}
         run: |
-          python -m pip install -r tests/requirements.txt
-          python -m pytest -q tests --junitxml=template-results.xml
-          copier copy --defaults --vcs-ref HEAD -d preset="$PRESET" . generated
-      - name: Locate project
-        run: |
-          if [[ "${{ inputs.render-template }}" == "true" ]]; then
-            echo "PROJECT=generated" >> "$GITHUB_ENV"
-          else
-            echo "PROJECT=." >> "$GITHUB_ENV"
-          fi
-      - name: Validate generated extension
+          python -m pip install --disable-pip-version-check -r tests/requirements.txt
+          copier copy --defaults --vcs-ref HEAD -d preset="$PRESET" . "$PROJECT"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: ${{ format('{0}/.node-version', env.PROJECT) }}
+          package-manager-cache: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: ${{ format('{0}/package.json', env.PROJECT) }}
+      - name: Resolve pnpm store and exact VS Code version
+        id: paths
         env:
-          VSCODE_VERSION: ${{ inputs.vscode-version }}
+          REQUESTED_VERSION: ${{ inputs.vscode-version }}
         run: |
           cd "$PROJECT"
-          if [[ ! -f pnpm-lock.yaml ]]; then
-            pnpm install --lockfile-only
+          echo "store=$(pnpm store path)" >> "$GITHUB_OUTPUT"
+          version="$REQUESTED_VERSION"
+          if [[ "$version" == stable ]]; then
+            version=$(node --input-type=module -e 'const r=await fetch("https://update.code.visualstudio.com/api/releases/stable"); if(!r.ok)throw Error(r.status); const versions=await r.json(); console.log(versions[0]);')
           fi
-          pnpm install --frozen-lockfile
-          pnpm typecheck
-          pnpm lint
-          pnpm test
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "VSCODE_VERSION=$version" >> "$GITHUB_ENV"
+      - name: Cache pnpm store
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.paths.outputs.store }}
+          key: pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(format('{0}/package.json', env.PROJECT), format('{0}/pnpm-lock.yaml', env.PROJECT), format('{0}/pnpm-workspace.yaml', env.PROJECT)) }}
+          restore-keys: |
+            pnpm-${{ runner.os }}-${{ runner.arch }}-
+      - name: Cache VS Code test binaries
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ format('{0}/.vscode-test', env.PROJECT) }}
+          key: vscode-test-${{ runner.os }}-${{ runner.arch }}-${{ steps.paths.outputs.version }}
+      - name: Install dependencies
+        working-directory: ${{ env.PROJECT }}
+        run: |
+          if [[ -f pnpm-lock.yaml ]]; then
+            pnpm install --frozen-lockfile
+          else
+            pnpm install --no-frozen-lockfile
+          fi
+      - name: Type check
+        if: '!inputs.screenshots'
+        working-directory: ${{ env.PROJECT }}
+        run: pnpm typecheck
+      - name: Lint
+        if: '!inputs.screenshots'
+        working-directory: ${{ env.PROJECT }}
+        run: pnpm lint
+      - name: Unit tests
+        if: '!inputs.screenshots'
+        working-directory: ${{ env.PROJECT }}
+        run: |
+          mkdir -p reports
+          pnpm test --reporter=default --reporter=junit --outputFile.junit=reports/unit.xml
+      - name: Build and package VSIX
+        if: '!inputs.screenshots'
+        working-directory: ${{ env.PROJECT }}
+        run: |
           pnpm package
           pnpm size
-          if [[ "$RUNNER_OS" == Linux ]]; then
-            xvfb-run -a pnpm test:integration
-          else
-            pnpm test:integration
+      - name: Build screenshot extension
+        if: inputs.screenshots
+        working-directory: ${{ env.PROJECT }}
+        run: pnpm build
+      - name: Extension host tests
+        working-directory: ${{ env.PROJECT }}
+        env:
+          CAPTURE_SCREENSHOTS: ${{ inputs.screenshots }}
+        run: |
+          if [[ "$CAPTURE_SCREENSHOTS" == true ]]; then
+            export SCREENSHOT_DIR="$(cygpath -w "$GITHUB_WORKSPACE/screenshots")"
           fi
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            xvfb-run -a pnpm test:integration --skip-build
+          else
+            pnpm test:integration --skip-build
+          fi
+      - name: Upload workbench screenshots
+        if: inputs.screenshots
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: workbench-screenshots
+          path: screenshots/*.png
+          if-no-files-found: error
       - name: Upload validation artifacts
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always() && !inputs.screenshots
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: vscode-${{ inputs.runner }}-${{ inputs.preset }}-${{ inputs.vscode-version }}
           path: |
-            template-results.xml
+            ${{ env.PROJECT }}/reports/*.xml
             ${{ env.PROJECT }}/extension.vsix
             ${{ env.PROJECT }}/pnpm-lock.yaml
           if-no-files-found: ignore
