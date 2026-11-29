@@ -115,6 +115,11 @@ jobs:
         uses: microsoft/setup-WinAppCli@9288bd0729bd3f71e2ed1b9eb247dc91470b824e # v0.3.0
         with:
           version: v0.8.0
+      - name: Install Task for screenshot fixture
+        if: inputs.screenshots
+        uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: 3.42.1
       - name: Extension host tests
         working-directory: ${{ env.PROJECT }}
         env:
@@ -129,11 +134,13 @@ jobs:
             pnpm test:integration --skip-build
           fi
       - name: Upload workbench screenshots
-        if: inputs.screenshots
+        if: always() && inputs.screenshots
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: workbench-screenshots
-          path: screenshots/*.png
+          path: |
+            screenshots/*.png
+            screenshots/capture-report.json
           if-no-files-found: error
       - name: Upload validation artifacts
         if: always() && !inputs.screenshots
