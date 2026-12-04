@@ -113,6 +113,22 @@ try {
     try {
         if ($image.RawFormat.Guid -ne [Drawing.Imaging.ImageFormat]::Png.Guid -or
             $image.Width -le 0 -or $image.Height -le 0) { throw 'Invalid PNG screenshot' }
+        # WGC on hosted noninteractive runners can return a syntactically valid,
+        # completely transparent image. Reject it rather than publishing false evidence.
+        $pixels = [Drawing.Bitmap]$image
+        $sampleLocations = @(
+            @(0.25, 0.25), @(0.5, 0.5), @(0.75, 0.75),
+            @(0.25, 0.75), @(0.75, 0.25)
+        )
+        $visibleSamples = 0
+        foreach ($location in $sampleLocations) {
+            $x = [Math]::Min($pixels.Width - 1, [int]($pixels.Width * $location[0]))
+            $y = [Math]::Min($pixels.Height - 1, [int]($pixels.Height * $location[1]))
+            if ($pixels.GetPixel($x, $y).A -gt 0) { $visibleSamples++ }
+        }
+        if ($visibleSamples -eq 0) {
+            throw 'WinApp returned a transparent PNG: graphical capture is unavailable in this runner desktop. Use a signed-in interactive Windows runner; GitHub-hosted Windows runners cannot be assumed to provide one.'
+        }
         Write-Host "Captured window $handle ($($image.Width)x$($image.Height))"
     } finally {
         $image.Dispose()

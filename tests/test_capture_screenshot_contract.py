@@ -24,6 +24,7 @@ def test_capture_uses_pinned_winapp_and_foreground_handle():
     assert "ui screenshot -w $handle --capture-screen --output $temporary" in script
     assert "$env:EXPECTED_TITLE" in script
     assert "[Drawing.Image]::FromFile($temporary)" in script
+    assert "WinApp returned a transparent PNG" in script
     assert "[IO.File]::Move($temporary, $output, $true)" in script
 
 
