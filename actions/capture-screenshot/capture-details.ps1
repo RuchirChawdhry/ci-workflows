@@ -231,10 +231,32 @@ function Explore-Menus([object[]]$candidates, [string[]]$ancestors, [int]$level)
                 if ($stillOpen.Count -gt 0) {
                     & $WinApp ui invoke $item.Node.selector -w $item.Window --action collapse
                     if ($LASTEXITCODE -ne 0) { throw "Unable to collapse menu $label; stopping menu exploration" }
-                    $check = Read-Tree
-                    if (@(Get-VisibleMenus $check | Where-Object {
-                        $_.Key -ceq $item.Key -and $_.Node.expandState -eq 'expanded'
-                    }).Count) { throw "Menu $label remains expanded; stopping exploration" }
+                    # Some UIA menu providers return from Collapse before the
+                    # popup state has finished updating. Poll before concluding
+                    # the menu was left open.
+                    $closed = $false
+                    $deadline = [DateTime]::UtcNow.AddSeconds(2)
+                    do {
+                        $check = Read-Tree
+                        $expanded = @(Get-VisibleMenus $check | Where-Object {
+                            $_.Key -ceq $item.Key -and $_.Node.expandState -eq 'expanded'
+                        })
+                        if ($expanded.Count -eq 0) { $closed = $true; break }
+                        Start-Sleep -Milliseconds 125
+                    } while ([DateTime]::UtcNow -lt $deadline)
+                    # In classic Notepad, Zoom's submenu can remain open after
+                    # ExpandCollapse.Collapse. Escape is the normal UI dismissal.
+                    for ($escape = 0; !$closed -and $escape -lt 2; $escape++) {
+                        & $WinApp ui send-keys esc -w $item.Window | Out-Host
+                        if ($LASTEXITCODE -ne 0) { throw "Escape dismissal failed for menu $label" }
+                        Start-Sleep -Milliseconds 200
+                        $check = Read-Tree
+                        $expanded = @(Get-VisibleMenus $check | Where-Object {
+                            $_.Key -ceq $item.Key -and $_.Node.expandState -eq 'expanded'
+                        })
+                        if ($expanded.Count -eq 0) { $closed = $true }
+                    }
+                    if (!$closed) { throw "Menu $label remains expanded after UIA collapse and Escape; stopping exploration" }
                 }
             }
         }
