@@ -1,0 +1,145 @@
+name: WinApp real Notepad screenshot smoke
+
+on:
+  pull_request:
+    paths:
+      - 'actions/capture-screenshot/**'
+      - '.github/workflows/capture-screenshot-smoke.yml'
+      - 'tests/test_capture_screenshot_contract.py'
+  push:
+    branches: [main]
+    paths:
+      - 'actions/capture-screenshot/**'
+      - '.github/workflows/capture-screenshot-smoke.yml'
+      - 'tests/test_capture_screenshot_contract.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-2022, windows-2025, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install WinApp CLI
+        uses: microsoft/setup-WinAppCli@9288bd0729bd3f71e2ed1b9eb247dc91470b824e # v0.3.0
+        with:
+          version: v0.8.0
+      - name: Verify ImageMagick toolchain
+        shell: pwsh
+        run: |
+          $magick = (Get-Command magick -CommandType Application -ErrorAction Stop).Source
+          & $magick -version
+          if ($LASTEXITCODE -ne 0) { throw 'ImageMagick unavailable on this Windows runner' }
+      - name: Launch actual Windows Notepad
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Join-Path $env:WINDIR 'System32/notepad.exe'
+          if (!(Test-Path $exe)) { throw "Notepad not installed: $exe" }
+          $document = Join-Path $env:RUNNER_TEMP 'central-ci-notepad-smoke.txt'
+          [IO.File]::WriteAllText($document, 'CI captures actual Notepad')
+          $launched = Start-Process -FilePath $exe -ArgumentList ('"' + $document + '"') -PassThru
+          "NOTEPAD_LAUNCH_PID=$($launched.Id)" >> $env:GITHUB_ENV
+          $deadline = [DateTime]::UtcNow.AddSeconds(35)
+          $selected = $null
+          do {
+            $candidates = @(Get-Process -Name notepad -ErrorAction SilentlyContinue | Where-Object {
+              $_.MainWindowHandle -ne [IntPtr]::Zero -and $_.MainWindowTitle -like '*central-ci-notepad-smoke*'
+            })
+            if ($candidates.Count -eq 1) { $selected = $candidates[0]; break }
+            Start-Sleep -Milliseconds 250
+          } while ([DateTime]::UtcNow -lt $deadline)
+          if ($null -eq $selected) {
+            Get-Process -Name notepad -ErrorAction SilentlyContinue |
+              Select-Object Id, MainWindowTitle, MainWindowHandle | Format-Table | Out-Host
+            throw 'Cannot locate the real Notepad document window'
+          }
+          $selected.Refresh()
+          "NOTEPAD_PID=$($selected.Id)" >> $env:GITHUB_ENV
+          "NOTEPAD_HWND=$($selected.MainWindowHandle.ToInt64())" >> $env:GITHUB_ENV
+          Write-Host "Selected Notepad PID=$($selected.Id), HWND=$($selected.MainWindowHandle), title=$($selected.MainWindowTitle)"
+      - name: Direct WinApp inspect of Notepad
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Path screenshots -Force | Out-Null
+          $raw = & winapp ui inspect -w $env:NOTEPAD_HWND --depth 6 --json | Out-String
+          if ($LASTEXITCODE -ne 0) { throw "WinApp inspect failed: $LASTEXITCODE" }
+          $tree = $raw | ConvertFrom-Json -Depth 200
+          if (!@($tree.windows).Count) { throw 'Empty Notepad accessibility tree' }
+          Write-Host "WinApp inspect resolved $(@($tree.windows).Count) windows"
+      - name: Direct WinApp screenshot of Notepad
+        shell: pwsh
+        run: |
+          & winapp ui screenshot -w $env:NOTEPAD_HWND --output screenshots/notepad-direct.png
+          if ($LASTEXITCODE -ne 0) { throw "Direct WinApp capture failed: $LASTEXITCODE" }
+      - name: Capture Notepad using composite
+        id: capture
+        uses: ./actions/capture-screenshot
+        with:
+          window-hwnd: ${{ env.NOTEPAD_HWND }}
+          app-pid: ${{ env.NOTEPAD_PID }}
+          output: screenshots/notepad.png
+          setup-winapp: 'false'
+      - name: Verify actual Notepad image pixels
+        shell: pwsh
+        env:
+          CAPTURE_PATH: ${{ steps.capture.outputs.path }}
+          CAPTURE_HWND: ${{ steps.capture.outputs.hwnd }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:CAPTURE_HWND -ne $env:NOTEPAD_HWND) { throw 'Wrong Notepad HWND' }
+          foreach ($file in @('screenshots/notepad-direct.png', $env:CAPTURE_PATH)) {
+            & ./actions/capture-screenshot/verify-image.ps1 -Path $file -RequireNonUniform
+          }
+      - name: Capture full Notepad application, controls and menus
+        id: details
+        uses: ./actions/capture-screenshot
+        with:
+          window-hwnd: ${{ env.NOTEPAD_HWND }}
+          app-pid: ${{ env.NOTEPAD_PID }}
+          output: screenshots/notepad-application.png
+          capture-mode: application
+          capture-tree: 'true'
+          capture-controls: 'true'
+          control-limit: '20'
+          capture-menus: 'true'
+          menu-limit: '12'
+          setup-winapp: 'false'
+      - name: Validate consolidated Notepad accessibility evidence
+        shell: pwsh
+        env:
+          TREE_PATH: ${{ steps.details.outputs.tree-path }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $e = Get-Content -LiteralPath $env:TREE_PATH -Raw | ConvertFrom-Json -Depth 512
+          if ($e.processId -ne [int]$env:NOTEPAD_PID -or !@($e.snapshots.initial.windows).Count) { throw 'Notepad tree was not exported' }
+          $root = Split-Path -Parent $env:TREE_PATH
+          if (@(Get-ChildItem -LiteralPath $root -File -Recurse -Filter '*.json').Count -ne 1) { throw 'Expected one consolidated JSON' }
+          $controls = @($e.controls | Where-Object { $_.status -eq 'captured' })
+          if (!$controls.Count) { throw 'No Notepad controls captured' }
+          foreach ($c in $controls) {
+            if (!(Test-Path -LiteralPath (Join-Path $root $c.image))) { throw "Missing individual control PNG: $($c.image)" }
+          }
+          Write-Host "Captured $($controls.Count) Notepad controls; $(@($e.menus).Count) menus attempted"
+      - name: Upload screenshot evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: notepad-${{ matrix.runner }}
+          path: screenshots/
+          if-no-files-found: warn
+      - name: Close Notepad
+        if: always()
+        shell: pwsh
+        run: |
+          if ($env:NOTEPAD_PID -match '^\d+$') { Stop-Process -Id ([int]$env:NOTEPAD_PID) -ErrorAction SilentlyContinue }
