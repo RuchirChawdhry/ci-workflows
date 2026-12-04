@@ -46,7 +46,10 @@ jobs:
         uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
         with:
           version: latest-known
-          enable-cache: false
+          enable-cache: true
+          cache-dependency-glob: |
+            ${{ inputs.source }}/pyproject.toml
+            ${{ inputs.source }}/uv.lock
       - name: Build wheel and source distribution
         env:
           PYTHON_VERSION: ${{ inputs.python-version }}
@@ -78,7 +81,7 @@ jobs:
           dist-dir: ${{ runner.temp }}/python-dist
       - name: Upload validated distributions
         id: upload
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: $/actions/upload-evidence
         with:
           name: ${{ inputs.artifact-name }}
           path: ${{ runner.temp }}/python-dist/*
