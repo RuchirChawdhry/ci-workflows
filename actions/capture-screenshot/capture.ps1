@@ -50,7 +50,6 @@ try {
     $explicitPid = ![string]::IsNullOrWhiteSpace($env:TARGET_PID)
     if ($explicitHwnd -and $env:TARGET_HWND -notmatch '^[1-9][0-9]{0,18}$') { throw 'window-hwnd must be a positive decimal window handle' }
     if ($explicitPid -and $env:TARGET_PID -notmatch '^[1-9][0-9]{0,9}$') { throw 'app-pid must be a positive decimal process ID' }
-    if ($explicitPid -and $env:TARGET_PID -gt [int]::MaxValue) { throw 'app-pid exceeds Int32 range' }
     $appProcessId = [uint32]0
     $handle = ''
     if ($explicitPid) {
