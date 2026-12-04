@@ -35,3 +35,9 @@ All actions are SHA-pinned internally. Pin consumers to a reviewed commit. Examp
 ```
 
 Measured cache-hit rates and elapsed time are not yet established. Treat cache stores as disposable; lockfiles and frozen installs remain authoritative. Do not cache credentials, installed environments, or release outputs.
+
+## Selective routing in this repository
+
+The always-running Selective CI workflow reads .github/ci-paths.yml and calls Node, Go Task, weekly release and foundation smoke workflows only when relevant. Manual dispatch runs every suite; failed or unavailable change detection, initial pushes, large PRs and shared routing changes select all four groups. The Selective CI gate checks every selected suite; the original Workflow contract tests still run unconditionally. Existing PowerShell, Python compatibility/monorepo, Astro, RSS and other specialized smoke workflows retain their independent triggers. The open Windows screenshot PR is not modified by this change.
+
+Integrated consumers: node-ci, chromium-release and the Chromium branch of copier-ci use shared Node setup; node-ci, python-build, chromium-release, copier-ci and vscode-extension-ci use evidence upload. Weekly and Chromium publication delegate to the create-only publisher. Python build, compatibility, quality checks and contract tests enable uv caching. Specialized VS Code, Astro and Gradle setup/cache paths are preserved. The five-runner foundation matrix exercises yq and artifact outputs; publication dry runs verify checksums and rejection of tampering without write permissions.

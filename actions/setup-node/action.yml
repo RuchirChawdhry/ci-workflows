@@ -50,8 +50,7 @@ runs:
       run: |
         set -euo pipefail
         [[ "$CACHE_ENABLED" == true || "$CACHE_ENABLED" == false ]]
-        node "$GITHUB_ACTION_PATH/resolve.mjs"
-        manager="$(node "$GITHUB_ACTION_PATH/resolve.mjs" --manager)"
+        manager="$(node "$GITHUB_ACTION_PATH/resolve.mjs")"
         if [[ "$manager" != npm ]]; then
           if ! command -v corepack >/dev/null 2>&1; then
             npm install --global corepack@0.34.5

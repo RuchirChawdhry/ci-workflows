@@ -28,7 +28,7 @@ jobs:
           fetch-depth: 0
       - name: Detect changed components
         id: changed
-        if: github.event_name != 'workflow_dispatch' && github.event.before != '0000000000000000000000000000000000000000'
+        if: github.event_name != 'workflow_dispatch' && github.event.before != '0000000000000000000000000000000000000000' && (github.event_name != 'pull_request' || github.event.pull_request.changed_files < 3000)
         continue-on-error: true
         uses: ./actions/detect-changes
         with:
@@ -74,9 +74,18 @@ jobs:
           TASK: ${{ needs.task.result }}
           RELEASE: ${{ needs.release.result }}
           FOUNDATION: ${{ needs.foundation.result }}
+          EXPECT_NODE: ${{ needs.detect.outputs.full == 'true' || contains(fromJSON(needs.detect.outputs.changes || '[]'), 'shared') || contains(fromJSON(needs.detect.outputs.changes || '[]'), 'node') }}
+          EXPECT_TASK: ${{ needs.detect.outputs.full == 'true' || contains(fromJSON(needs.detect.outputs.changes || '[]'), 'shared') || contains(fromJSON(needs.detect.outputs.changes || '[]'), 'task') }}
+          EXPECT_RELEASE: ${{ needs.detect.outputs.full == 'true' || contains(fromJSON(needs.detect.outputs.changes || '[]'), 'shared') || contains(fromJSON(needs.detect.outputs.changes || '[]'), 'release') }}
+          EXPECT_FOUNDATION: ${{ needs.detect.outputs.full == 'true' || contains(fromJSON(needs.detect.outputs.changes || '[]'), 'shared') || contains(fromJSON(needs.detect.outputs.changes || '[]'), 'foundation') }}
         run: |
           set -euo pipefail
           [[ "$DETECT" == success ]]
-          for result in "$NODE" "$TASK" "$RELEASE" "$FOUNDATION"; do
-            [[ "$result" == success || "$result" == skipped ]] || exit 1
+          for suite in NODE TASK RELEASE FOUNDATION; do
+            expected="EXPECT_$suite"
+            if [[ "${!expected}" == true ]]; then
+              [[ "${!suite}" == success ]] || { echo "$suite was selected but did not succeed" >&2; exit 1; }
+            else
+              [[ "${!suite}" == skipped || "${!suite}" == success ]] || exit 1
+            fi
           done

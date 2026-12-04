@@ -16,9 +16,6 @@ if (declared && !declared.startsWith(manager + '@')) throw new Error('packageMan
 if (manager !== 'npm' && !new RegExp('^' + manager + '@[0-9]+\\.[0-9]+\\.[0-9]+([+-][0-9A-Za-z.+-]+)?$').test(declared)) {
   throw new Error('pnpm/Yarn projects must pin an exact packageManager version');
 }
-if (process.argv.includes('--manager')) {
-  console.log(manager);
-} else {
-  const digest = createHash('sha256').update(pkg).update('\0').update(readFileSync(lock)).digest('hex');
-  appendFileSync(process.env.GITHUB_OUTPUT, 'manager=' + manager + '\nlock-digest=' + digest + '\n');
-}
+const digest = createHash('sha256').update(pkg).update('\0').update(readFileSync(lock)).digest('hex');
+appendFileSync(process.env.GITHUB_OUTPUT, 'manager=' + manager + '\nlock-digest=' + digest + '\n');
+console.log(manager);
