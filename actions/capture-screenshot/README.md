@@ -1,6 +1,6 @@
 # Capture foreground screenshot (Windows)
 
-Capture the already-active window or its application in the current interactive Windows desktop using Microsoft WinApp CLI. Optionally export its accessibility tree and explore menus. The action does not launch applications, select a background application, or capture the entire desktop.
+Capture the already-active window or its application in the current interactive Windows desktop using Microsoft WinApp CLI. Optionally export one consolidated accessibility JSON, capture individual controls and explore menus. The action does not launch applications, select a background application, or capture the entire desktop.
 
 ```yaml
 - name: Capture foreground application
@@ -23,14 +23,17 @@ Pin the action to a reviewed commit for reproducibility.
 | output | screenshots/foreground.png | Workspace-relative or absolute PNG path. Replaces existing file only on successful capture. |
 | expected-title | empty | Optional exact, case-sensitive window title guard. |
 | capture-mode | foreground | foreground: one window's visible screen region; application: WinApp composite of windows associated with the foreground process. |
-| capture-tree | false | Export the application UIA tree as JSON and readable text. |
+| capture-tree | false | Export the application UIA tree as one JSON file. Automatically enabled for control or menu capture. |
 | tree-depth | 25 | Inspection depth (1–100); WinApp may impose additional limits. |
 | capture-menus | false | Explore visible enabled UIA MenuItems that expose a collapsed ExpandCollapse state; never click/invoke leaves. |
 | menu-depth | 5 | Maximum nested menu depth (1–10). |
 | menu-limit | 30 | Maximum menu expansion attempts (1–100). |
+| capture-controls | false | Capture individual visible UIA elements, including disabled controls and newly exposed menu controls. |
+| control-selectors | empty | Optional newline-separated exact WinApp selectors or AutomationIds; otherwise capture all visible addressable controls. |
+| control-limit | 0 | Maximum control image attempts across all states; 0 means unlimited, otherwise 1–5000. |
 | setup-winapp | true | Install WinApp CLI v0.8.0 using Microsoft's pinned setup action; false reuses a compatible CLI on PATH. |
 
-Outputs: `path` (absolute PNG path), `hwnd` (decimal foreground window handle), `tree-path`, `tree-text-path`, `menus-path`, `menu-manifest` (optional absolute paths).
+Outputs: `path` (absolute PNG path), `hwnd` (decimal foreground window handle), `tree-path` (single consolidated JSON), `menus-path`, `controls-path` (optional absolute paths).
 
 ## Capture application evidence
 
@@ -43,16 +46,17 @@ Outputs: `path` (absolute PNG path), `hwnd` (decimal foreground window handle), 
     capture-mode: application
     capture-tree: 'true'
     capture-menus: 'true'
+    capture-controls: 'true'
     tree-depth: '25'
     menu-depth: '5'
     menu-limit: '30'
 ```
 
-Produces application.png, application.tree.json, application.tree.txt and application.menus/ with a manifest, sequential open-menu application PNGs, per-menu UIA snapshots and cropped popup PNGs when a new visible Menu container is exposed. Upload the screenshots/ directory to retain all evidence. Choose a fresh output stem for menu captures; existing menu evidence directories are refused. The main screenshot and tree may remain if a later optional step fails; use the manifest to distinguish successful captures from failures.
+Produces application.png, one application.tree.json, application.controls/ containing individual PNGs and application.menus/ containing sequential open-menu application PNGs and optional popup crops. No text export, separate manifest or per-menu JSON files. The single JSON contains the initial accessibility tree and menu-state snapshots in snapshots, with menus and controls arrays linking each image to its window, selector, state and relative path. Upload screenshots/ to retain all evidence. Choose a fresh output stem; existing control/menu evidence directories are refused. The main screenshot and consolidated JSON may remain if a later optional step fails.
 
-Application mode targets the PID owning the original foreground window, not every process in an application suite. WinApp may compose multiple windows, and can omit unowned popups or inaccessible windows. Tree snapshots include disabled and offscreen elements that UIA exposes, but not undisclosed or virtualized controls, and can be depth-limited. Inspect hasMoreChildren and coverage.TruncatedTree before treating an export as complete. This is a structural tree export, not a raster image of every element.
+Application mode targets the PID owning the original foreground window, not every process in an application suite. WinApp may compose multiple windows, and can omit unowned popups or inaccessible windows. Tree snapshots include disabled and offscreen elements that UIA exposes, but not undisclosed or virtualized controls, and can be depth-limited. Inspect hasMoreChildren and coverage.TruncatedTree before treating an export as complete. Individual controls are captured using `winapp ui screenshot <selector> -w <hwnd> --output <png>`. No type allowlist is used; top-level window roots already have application evidence. Controls with no unique selector, offscreen or zero-sized bounds are recorded as skipped; failures and limit exhaustion are reported in controlCoverage. No automatic scrolling, tab switching, or arbitrary control activation is performed. When menu capture is enabled, newly visible controls are also captured. Control PNGs are crops of current UI pixels, not independent re-renderings. The JSON preserves raw WinApp tree snapshots without depth-limited reserialization.
 
-Menu exploration is opt-in because expanding menus changes UI state. It only uses explicit ExpandCollapse actions on visible enabled MenuItems, waits for expanded state and newly visible items, captures evidence, recursively explores newly visible expandable submenus, then collapses each branch. It never clicks leaf commands, guesses context-menu targets, opens arbitrary buttons or claims coverage of custom menus that do not expose UIA patterns. It may leave menus changed if the provider fails to collapse; an error stops exploration when collapse cannot be verified. Manifest records bounds, initial visible items, per-branch status and errors. The menu PNG is an application composite; a separate popup crop is saved when WinApp exposes a new Menu container. Unsupported menus and unowned overlays may not appear in the PNG; inspect the artifacts. No menu discovery is not proof that the application has no menus. Depth/attempt bounds are reported, not silently treated as exhaustive. UIA tree files can include sensitive control names and values; publish only from trusted test applications.
+Menu exploration is opt-in because expanding menus changes UI state. It only uses explicit ExpandCollapse actions on visible enabled MenuItems, waits for expanded state and newly visible items, captures evidence, recursively explores newly visible expandable submenus, then collapses each branch. It never clicks leaf commands, guesses context-menu targets, opens arbitrary buttons or claims coverage of custom menus that do not expose UIA patterns. It may leave menus changed if the provider fails to collapse; an error stops exploration when collapse cannot be verified. The consolidated JSON records bounds, initial visible items, per-branch status and errors. The menu PNG is an application composite; a separate popup crop is saved when WinApp exposes a new Menu container. Unsupported menus and unowned overlays may not appear in the PNG; inspect the artifacts. No menu discovery is not proof that the application has no menus. Depth/attempt bounds are reported, not silently treated as exhaustive. The UIA JSON can include sensitive control names and values; publish only from trusted test applications.
 
 For workflows where installing tooling might disturb focus, install WinApp first, launch the app, ensure it is foregrounded, then call this action with `setup-winapp: 'false'`.
 

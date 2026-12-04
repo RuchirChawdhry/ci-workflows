@@ -13,7 +13,7 @@ def test_capture_uses_pinned_winapp_and_foreground_handle():
     action = load("actions/capture-screenshot/action.yml")
     assert action["runs"]["using"] == "composite"
     assert action["inputs"]["setup-winapp"]["default"] == "true"
-    assert set(action["outputs"]) == {"path", "hwnd", "tree-path", "tree-text-path", "menus-path", "menu-manifest"}
+    assert set(action["outputs"]) == {"path", "hwnd", "tree-path", "menus-path", "controls-path"}
     setup = next(s for s in action["runs"]["steps"] if "uses" in s)
     assert setup["uses"] == "microsoft/setup-WinAppCli@9288bd0729bd3f71e2ed1b9eb247dc91470b824e"
     assert setup["with"]["version"] == "v0.8.0"
@@ -54,9 +54,17 @@ def test_optional_application_tree_and_menu_contract():
     assert "ui inspect -a $app --depth $TreeDepth --json" in details
     assert "--action expand" in details and "--action collapse" in details
     assert "--action invoke" not in details and "ui click" not in details
-    assert "hasMoreChildren" in details and "manifest.json" in details
+    assert "hasMoreChildren" in details and "$stem.tree.json" in details
+    assert "manifest.json" not in details and ".tree.txt" not in details
+    assert inputs["capture-controls"]["default"] == "false"
+    assert inputs["control-limit"]["default"] == "0"
+    assert "Capture-Controls" in details
+    assert "Get-RelativeImage" in details
+    assert "controlCoverage" in details and "snapshots" in details
+    assert "Save-EvidenceImage $file" in details
     workflow = load(".github/workflows/capture-screenshot-smoke.yml")
     capture = next(s for s in workflow["jobs"]["smoke"]["steps"] if s.get("id") == "details")
     assert capture["with"]["capture-mode"] == "application"
     assert capture["with"]["capture-tree"] == "true"
     assert capture["with"]["capture-menus"] == "true"
+    assert capture["with"]["capture-controls"] == "true"

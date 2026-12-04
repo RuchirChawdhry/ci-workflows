@@ -2,8 +2,8 @@ $ErrorActionPreference = 'Stop'
 
 # Validate optional inputs before touching the application.
 if ($env:CAPTURE_MODE -cnotin @('foreground', 'application')) { throw 'capture-mode must be foreground or application' }
-foreach ($flag in @($env:CAPTURE_TREE, $env:CAPTURE_MENUS)) {
-    if ($flag -cnotin @('true', 'false')) { throw 'capture-tree and capture-menus must be true or false' }
+foreach ($flag in @($env:CAPTURE_TREE, $env:CAPTURE_MENUS, $env:CAPTURE_CONTROLS)) {
+    if ($flag -cnotin @('true', 'false')) { throw 'capture-tree, capture-menus and capture-controls must be true or false' }
 }
 function Read-BoundedInteger([string]$value, [int]$maximum, [string]$name) {
     $parsed = 0
@@ -15,6 +15,8 @@ function Read-BoundedInteger([string]$value, [int]$maximum, [string]$name) {
 $treeDepth = Read-BoundedInteger $env:TREE_DEPTH 100 'tree-depth'
 $menuDepth = Read-BoundedInteger $env:MENU_DEPTH 10 'menu-depth'
 $menuLimit = Read-BoundedInteger $env:MENU_LIMIT 100 'menu-limit'
+$controlLimit = if ($env:CONTROL_LIMIT -ceq '0') { 0 } else { Read-BoundedInteger $env:CONTROL_LIMIT 5000 'control-limit' }
+$controlSelectors = @($env:CONTROL_SELECTORS -split '\r?\n' | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -Unique)
 
 # Resolve the destination before observing focus; avoid publishing a stale image on failure.
 if ([string]::IsNullOrWhiteSpace($env:CAPTURE_OUTPUT) -or $env:CAPTURE_OUTPUT -match '[\r\n]') {
@@ -82,8 +84,8 @@ try {
     [IO.File]::Move($temporary, $output, $true)
     "path=$output" >> $env:GITHUB_OUTPUT
     "hwnd=$handle" >> $env:GITHUB_OUTPUT
-    if ($env:CAPTURE_TREE -ceq 'true' -or $env:CAPTURE_MENUS -ceq 'true') {
-        & (Join-Path $PSScriptRoot 'capture-details.ps1') -WinApp $winapp -AppProcessId $appProcessId -Output $output -TreeDepth $treeDepth -MenuDepth $menuDepth -MenuLimit $menuLimit -CaptureTree ($env:CAPTURE_TREE -ceq 'true') -CaptureMenus ($env:CAPTURE_MENUS -ceq 'true')
+    if ($env:CAPTURE_TREE -ceq 'true' -or $env:CAPTURE_MENUS -ceq 'true' -or $env:CAPTURE_CONTROLS -ceq 'true') {
+        & (Join-Path $PSScriptRoot 'capture-details.ps1') -WinApp $winapp -AppProcessId $appProcessId -Output $output -TreeDepth $treeDepth -MenuDepth $menuDepth -MenuLimit $menuLimit -CaptureTree ($env:CAPTURE_TREE -ceq 'true') -CaptureMenus ($env:CAPTURE_MENUS -ceq 'true') -CaptureControls ($env:CAPTURE_CONTROLS -ceq 'true') -ControlLimit $controlLimit -ControlSelectors $controlSelectors
     }
 } finally {
     if ([IO.File]::Exists($temporary)) { [IO.File]::Delete($temporary) }

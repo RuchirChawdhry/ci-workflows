@@ -26,6 +26,18 @@ $moreMenu = [Windows.Forms.ToolStripMenuItem]::new('More')
 [void]$menu.Items.Add($editMenu)
 $form.MainMenuStrip = $menu
 $form.Controls.Add($menu)
+$button = [Windows.Forms.Button]::new()
+$button.Text = 'Capture fixture button'
+$button.AccessibleName = 'Capture fixture button'
+$button.Location = [Drawing.Point]::new(24, 70)
+$button.Size = [Drawing.Size]::new(180, 40)
+$form.Controls.Add($button)
+$edit = [Windows.Forms.TextBox]::new()
+$edit.AccessibleName = 'Capture fixture input'
+$edit.Text = 'Fixture text'
+$edit.Location = [Drawing.Point]::new(24, 125)
+$edit.Width = 180
+$form.Controls.Add($edit)
 $timer = [Windows.Forms.Timer]::new()
 $timer.Interval = 200
 $ready = Join-Path $env:RUNNER_TEMP 'foreground-fixture.ready'

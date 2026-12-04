@@ -1,5 +1,5 @@
 name: Capture foreground screenshot
-description: Capture a foreground window or its application, accessibility tree and menus using Microsoft WinApp CLI.
+description: Capture a foreground window or its application, accessibility tree, individual controls and menus using Microsoft WinApp CLI.
 
 inputs:
   output:
@@ -15,7 +15,7 @@ inputs:
     required: false
     default: foreground
   capture-tree:
-    description: Export the application's accessibility tree as JSON and readable text
+    description: Export the application's accessibility tree as one consolidated JSON file
     required: false
     default: 'false'
   tree-depth:
@@ -34,6 +34,18 @@ inputs:
     description: Maximum menu expansions per invocation, 1 through 100
     required: false
     default: '30'
+  capture-controls:
+    description: Capture visible individually addressable UIA controls as PNG images
+    required: false
+    default: 'false'
+  control-selectors:
+    description: Optional newline-separated exact WinApp selectors or AutomationIds; empty captures all visible controls
+    required: false
+    default: ''
+  control-limit:
+    description: Maximum control image attempts across all states; 0 means no limit (otherwise 1 through 5000)
+    required: false
+    default: '0'
   setup-winapp:
     description: Install pinned WinApp CLI; false uses an existing compatible winapp on PATH
     required: false
@@ -48,17 +60,14 @@ outputs:
     value: ${{ steps.capture.outputs.hwnd }}
 
   tree-path:
-    description: Absolute JSON accessibility tree path, or empty
+    description: Absolute consolidated JSON evidence path (tree, menus and control records), or empty
     value: ${{ steps.capture.outputs.tree-path }}
-  tree-text-path:
-    description: Absolute readable accessibility tree path, or empty
-    value: ${{ steps.capture.outputs.tree-text-path }}
   menus-path:
     description: Absolute directory of menu evidence, or empty
     value: ${{ steps.capture.outputs.menus-path }}
-  menu-manifest:
-    description: Absolute menu coverage manifest path, or empty
-    value: ${{ steps.capture.outputs.menu-manifest }}
+  controls-path:
+    description: Absolute directory of individual control PNGs, or empty
+    value: ${{ steps.capture.outputs.controls-path }}
 
 runs:
   using: composite
@@ -87,5 +96,8 @@ runs:
         CAPTURE_MENUS: ${{ inputs.capture-menus }}
         MENU_DEPTH: ${{ inputs.menu-depth }}
         MENU_LIMIT: ${{ inputs.menu-limit }}
+        CAPTURE_CONTROLS: ${{ inputs.capture-controls }}
+        CONTROL_SELECTORS: ${{ inputs.control-selectors }}
+        CONTROL_LIMIT: ${{ inputs.control-limit }}
       run: |
         & (Join-Path $env:GITHUB_ACTION_PATH 'capture.ps1')

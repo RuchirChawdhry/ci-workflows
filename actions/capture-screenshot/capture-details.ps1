@@ -6,7 +6,10 @@ param(
     [Parameter(Mandatory)][int]$MenuDepth,
     [Parameter(Mandatory)][int]$MenuLimit,
     [bool]$CaptureTree,
-    [bool]$CaptureMenus
+    [bool]$CaptureMenus,
+    [bool]$CaptureControls,
+    [int]$ControlLimit = 0,
+    [string[]]$ControlSelectors = @()
 )
 $ErrorActionPreference = 'Stop'
 $stem = [IO.Path]::ChangeExtension($Output, $null)
@@ -57,21 +60,88 @@ function Test-Truncated($snapshot) {
 }
 
 # A successful image must decode as PNG. Do not leave a partial artifact on error.
-function Save-MenuImage([string]$file, [string[]]$target) {
+function Save-EvidenceImage([string]$file, [string[]]$target) {
     $temp = Join-Path ([IO.Path]::GetDirectoryName($file)) ('.capture-' + [Guid]::NewGuid().ToString('N') + '.png')
     try {
-        & $WinApp ui screenshot @target --output $temp
-        if ($LASTEXITCODE -ne 0) { throw "WinApp menu screenshot failed (exit $LASTEXITCODE)" }
+        & $WinApp ui screenshot @target --output $temp | Out-Host
+        if ($LASTEXITCODE -ne 0) { throw "WinApp element or application screenshot failed (exit $LASTEXITCODE)" }
         Add-Type -AssemblyName System.Drawing
         $image = [Drawing.Image]::FromFile($temp)
         try {
             if ($image.RawFormat.Guid -ne [Drawing.Imaging.ImageFormat]::Png.Guid -or $image.Width -le 0 -or $image.Height -le 0) {
-                throw 'Invalid menu screenshot PNG'
+                throw 'Invalid evidence screenshot PNG'
             }
         } finally { $image.Dispose() }
         [IO.File]::Move($temp, $file, $true)
     } finally {
         if ([IO.File]::Exists($temp)) { [IO.File]::Delete($temp) }
+    }
+}
+
+# Capture each independently addressable visible UIA element; no control-type allowlist.
+$controlRecords = [Collections.Generic.List[object]]::new()
+$controlCoverage = [pscustomobject]@{ Attempts = 0; Captured = 0; Failed = 0; Skipped = 0; LimitReached = $false; UnmatchedSelectors = @() }
+$matchedSelectors = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+$snapshots = [ordered]@{}
+$controlsDirectory = "$stem.controls"
+$menuDirectory = "$stem.menus"
+$treePath = "$stem.tree.json"
+function Get-VisibleNodes($snapshot) {
+    Get-AllNodes $snapshot | Where-Object {
+        $_.Node.selector -and !$_.Node.isOffscreen -and $_.Node.width -gt 0 -and $_.Node.height -gt 0
+    }
+}
+function Get-RelativeImage([string]$path) {
+    return [IO.Path]::GetRelativePath([IO.Path]::GetDirectoryName($Output), $path).Replace('\', '/')
+}
+function Capture-Controls($snapshot, [string]$state, [string[]]$excludeKeys = @()) {
+    $all = @(Get-AllNodes $snapshot)
+    foreach ($item in $all) {
+        $n = $item.Node
+        # Top-level windows already have application-level evidence; all other types are eligible.
+        if ($n.type -eq 'Window' -and $item.Level -eq 0) { continue }
+        if ($item.Key -cin $excludeKeys) { continue }
+        $matches = @($ControlSelectors | Where-Object { $_ -ceq $n.selector -or $_ -ceq $n.automationId })
+        if ($ControlSelectors.Count -gt 0 -and $matches.Count -eq 0) { continue }
+        foreach ($match in $matches) { [void]$matchedSelectors.Add($match) }
+        $record = [ordered]@{
+            snapshot = $state; hwnd = $item.Window; selector = $n.selector
+            automationId = $n.automationId; type = $n.type; name = $n.name
+            bounds = [ordered]@{ x = $n.x; y = $n.y; width = $n.width; height = $n.height }
+            status = 'pending'; image = $null; reason = $null
+        }
+        $controlRecords.Add($record)
+        if (!$n.selector -or $n.isOffscreen -or $n.width -le 0 -or $n.height -le 0) {
+            $record.status = 'skipped'
+            $record.reason = 'No addressable visible nonzero-size element in this state'
+            $controlCoverage.Skipped++
+            continue
+        }
+        if (@($all | Where-Object Key -ceq $item.Key).Count -ne 1) {
+            $record.status = 'skipped'
+            $record.reason = 'Ambiguous window/selector identity'
+            $controlCoverage.Skipped++
+            continue
+        }
+        if ($ControlLimit -gt 0 -and $controlCoverage.Attempts -ge $ControlLimit) {
+            $record.status = 'skipped'
+            $record.reason = 'Control capture limit reached'
+            $controlCoverage.Skipped++
+            $controlCoverage.LimitReached = $true
+            continue
+        }
+        $controlCoverage.Attempts++
+        $file = Join-Path $controlsDirectory ('control-{0:D4}.png' -f $controlCoverage.Attempts)
+        try {
+            Save-EvidenceImage $file @([string]$n.selector, '-w', $item.Window)
+            $record.image = Get-RelativeImage $file
+            $record.status = 'captured'
+            $controlCoverage.Captured++
+        } catch {
+            $record.status = 'failed'
+            $record.reason = $_.Exception.Message
+            $controlCoverage.Failed++
+        }
     }
 }
 
@@ -120,11 +190,11 @@ function Explore-Menus([object[]]$candidates, [string[]]$ancestors, [int]$level)
             } while ($true)
             if (Test-Truncated $open) { $coverage.TruncatedTree = $true }
             $prefix = 'menu-{0:D3}' -f $sequence
-            $entry.tree = "$prefix.json"
-            [IO.File]::WriteAllText((Join-Path $menuDirectory $entry.tree), $open.Raw, $utf8)
+            $entry.tree = $prefix
+            $snapshots[$prefix] = $open.Raw
             $imageName = "$prefix.png"
-            Save-MenuImage (Join-Path $menuDirectory $imageName) @('-a', $app)
-            $entry.applicationImage = $imageName
+            Save-EvidenceImage (Join-Path $menuDirectory $imageName) @('-a', $app)
+            $entry.applicationImage = Get-RelativeImage (Join-Path $menuDirectory $imageName)
             # Capture the exposed Menu container itself as well, including popup bounds,
             # when a newly visible menu container can be identified in the snapshot.
             $oldContainers = @(Get-AllNodes $before | Where-Object {
@@ -139,7 +209,11 @@ function Explore-Menus([object[]]$candidates, [string[]]$ancestors, [int]$level)
                 $cropNumber++
                 $crop = "$prefix-popup-$cropNumber.png"
                 Save-MenuImage (Join-Path $menuDirectory $crop) @([string]$container.Node.selector, '-w', $container.Window)
-                $entry.menuImages += $crop
+                $entry.menuImages += (Get-RelativeImage (Join-Path $menuDirectory $crop))
+            }
+            if ($CaptureControls) {
+                $previousVisibleKeys = @(Get-VisibleNodes $before | ForEach-Object Key)
+                Capture-Controls $open $prefix $previousVisibleKeys
             }
             $entry.status = 'captured'
             $children = @($new | Where-Object { $_.Node.isEnabled -and $_.Node.expandState -eq 'collapsed' })
@@ -167,63 +241,89 @@ function Explore-Menus([object[]]$candidates, [string[]]$ancestors, [int]$level)
     }
 }
 
+# Keep exactly one JSON export. Preserve the original nested WinApp JSON snapshots
+# as validated JSON objects, avoiding PowerShell's ConvertTo-Json depth-100 truncation.
+$initialMenuItems = @()
+$failure = $null
 try {
+    foreach ($directory in @(
+        if ($CaptureMenus) { $menuDirectory }
+        if ($CaptureControls) { $controlsDirectory }
+    )) {
+        if ([IO.Directory]::Exists($directory) -or [IO.File]::Exists($directory)) {
+            throw "Evidence directory already exists: $directory; choose a fresh output stem"
+        }
+    }
+    if ($CaptureMenus) { [IO.Directory]::CreateDirectory($menuDirectory) | Out-Null }
+    if ($CaptureControls) { [IO.Directory]::CreateDirectory($controlsDirectory) | Out-Null }
     $initial = Read-Tree
+    $snapshots['initial'] = $initial.Raw
     if (Test-Truncated $initial) {
         $coverage.TruncatedTree = $true
         Write-Warning 'Accessibility tree is depth-limited; increase tree-depth to explore more'
     }
-    if ($CaptureTree) {
-        $treePath = "$stem.tree.json"
-        $treeTextPath = "$stem.tree.txt"
-        [IO.File]::WriteAllText($treePath, $initial.Raw, $utf8)
-        $lines = [Collections.Generic.List[string]]::new()
-        foreach ($window in $initial.Tree.windows) {
-            $lines.Add("Window $($window.hwnd): $($window.title)")
-            foreach ($item in @(Get-Nodes $window.elements ([string]$window.hwnd))) {
-                $n = $item.Node
-                $indent = '  ' * ($item.Level + 1)
-                $flags = if ($n.hasMoreChildren) { ' [more children]' } else { '' }
-                $lines.Add("$indent$($n.type) $($n.name) [$($n.selector)]$flags")
-            }
-        }
-        [IO.File]::WriteAllLines($treeTextPath, $lines, $utf8)
-        "tree-path=$treePath" >> $env:GITHUB_OUTPUT
-        "tree-text-path=$treeTextPath" >> $env:GITHUB_OUTPUT
-    }
+    if ($CaptureControls) { Capture-Controls $initial 'initial' }
     if ($CaptureMenus) {
-        $menuDirectory = "$stem.menus"
-        if ([IO.Directory]::Exists($menuDirectory) -or [IO.File]::Exists($menuDirectory)) {
-            throw 'Menu evidence directory already exists; choose a new output path or remove old evidence'
-        }
-        [IO.Directory]::CreateDirectory($menuDirectory) | Out-Null
-        $manifest = Join-Path $menuDirectory 'manifest.json'
         $roots = @(Get-Expandable $initial)
         $initialMenuItems = @(Get-VisibleMenus $initial | ForEach-Object {
             [ordered]@{ name = $_.Node.name; selector = $_.Node.selector; hwnd = $_.Window; expandState = $_.Node.expandState; enabled = $_.Node.isEnabled }
         })
-        try {
-            Explore-Menus $roots @() 1
-        } finally {
-            $report = [ordered]@{
-                processId = $AppProcessId; treeDepth = $TreeDepth; menuDepth = $MenuDepth; menuLimit = $MenuLimit
-                coverage = $coverage; initialVisibleMenuItems = $initialMenuItems; menus = @($records.ToArray())
-            }
-            [IO.File]::WriteAllText($manifest, ($report | ConvertTo-Json -Depth 30), $utf8)
-            "menus-path=$menuDirectory" >> $env:GITHUB_OUTPUT
-            "menu-manifest=$manifest" >> $env:GITHUB_OUTPUT
-        }
+        Explore-Menus $roots @() 1
         if ($coverage.LimitReached -or $coverage.DepthReached -or $coverage.TruncatedTree) {
-            Write-Warning 'Menu coverage is bounded or depth-limited; inspect manifest.json'
-        }
-        if (@($records | Where-Object { $_.status -ne 'captured' }).Count) {
-            throw 'One or more discovered menu branches could not be captured; see manifest.json'
+            Write-Warning 'Menu coverage is bounded or depth-limited; inspect the consolidated JSON'
         }
         if ($roots.Count -eq 0) { Write-Warning 'No visible collapsed expandable UIA menu items were discovered' }
+        if (@($records | Where-Object { $_.status -ne 'captured' }).Count) {
+            throw 'One or more discovered menu branches could not be captured; see consolidated JSON'
+        }
     }
+    if ($CaptureControls -and $controlCoverage.Failed -gt 0) {
+        Write-Warning 'Some individual control captures failed; see consolidated JSON'
+    }
+} catch {
+    $failure = $_.Exception.Message
+    throw
 } finally {
-    if ($ownsWorkflow) {
-        & $WinApp ui yield | Out-Host
-        $env:WINAPP_UI_WORKFLOW_ID = $previousWorkflow
+    try {
+        if ($snapshots.Count -gt 0) {
+            $controlCoverage.UnmatchedSelectors = @($ControlSelectors | Where-Object { !$matchedSelectors.Contains($_) })
+            if ($controlCoverage.UnmatchedSelectors.Count -gt 0) { Write-Warning 'One or more requested controls were not discovered' }
+            $report = [ordered]@{
+                schemaVersion = 1; processId = $AppProcessId; applicationImage = [IO.Path]::GetFileName($Output)
+                treeDepth = $TreeDepth; menuDepth = $MenuDepth; menuLimit = $MenuLimit; controlLimit = $ControlLimit
+                requestedTree = $CaptureTree; requestedMenus = $CaptureMenus; requestedControls = $CaptureControls
+                controlSelectors = @($ControlSelectors); coverage = $coverage; controlCoverage = $controlCoverage
+                initialVisibleMenuItems = $initialMenuItems; menus = @($records.ToArray())
+                controls = @($controlRecords.ToArray()); error = $failure
+            }
+            $metadata = ($report | ConvertTo-Json -Depth 30).TrimEnd()
+            $json = [Text.StringBuilder]::new()
+            [void]$json.Append($metadata.Substring(0, $metadata.Length - 1))
+            [void]$json.Append(', "snapshots": {')
+            $separator = ''
+            foreach ($key in $snapshots.Keys) {
+                [void]$json.Append($separator)
+                [void]$json.Append((ConvertTo-Json -InputObject ([string]$key) -Compress))
+                [void]$json.Append(':')
+                [void]$json.Append($snapshots[$key].Trim())
+                $separator = ','
+            }
+            [void]$json.Append('}}')
+            $tempJson = "$treePath.tmp-" + [Guid]::NewGuid().ToString('N')
+            try {
+                [IO.File]::WriteAllText($tempJson, $json.ToString(), $utf8)
+                [IO.File]::Move($tempJson, $treePath, $true)
+            } finally {
+                if ([IO.File]::Exists($tempJson)) { [IO.File]::Delete($tempJson) }
+            }
+            "tree-path=$treePath" >> $env:GITHUB_OUTPUT
+            if ($CaptureMenus) { "menus-path=$menuDirectory" >> $env:GITHUB_OUTPUT }
+            if ($CaptureControls) { "controls-path=$controlsDirectory" >> $env:GITHUB_OUTPUT }
+        }
+    } finally {
+        if ($ownsWorkflow) {
+            try { & $WinApp ui yield | Out-Host }
+            finally { $env:WINAPP_UI_WORKFLOW_ID = $previousWorkflow }
+        }
     }
 }
