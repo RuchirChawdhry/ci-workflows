@@ -12,7 +12,7 @@ param(
     [string[]]$ControlSelectors = @()
 )
 $ErrorActionPreference = 'Stop'
-$stem = [IO.Path]::ChangeExtension($Output, $null)
+$stem = Join-Path ([IO.Path]::GetDirectoryName($Output)) ([IO.Path]::GetFileNameWithoutExtension($Output))
 $app = "$AppProcessId"
 $utf8 = [Text.UTF8Encoding]::new($false)
 $previousWorkflow = $env:WINAPP_UI_WORKFLOW_ID
@@ -208,7 +208,7 @@ function Explore-Menus([object[]]$candidates, [string[]]$ancestors, [int]$level)
             foreach ($container in $containers) {
                 $cropNumber++
                 $crop = "$prefix-popup-$cropNumber.png"
-                Save-MenuImage (Join-Path $menuDirectory $crop) @([string]$container.Node.selector, '-w', $container.Window)
+                Save-EvidenceImage (Join-Path $menuDirectory $crop) @([string]$container.Node.selector, '-w', $container.Window)
                 $entry.menuImages += (Get-RelativeImage (Join-Path $menuDirectory $crop))
             }
             if ($CaptureControls) {

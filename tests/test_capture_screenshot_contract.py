@@ -37,6 +37,8 @@ def test_optional_control_and_menu_capture():
     for name in ("capture-tree", "capture-controls", "capture-menus"):
         assert a["inputs"][name]["default"] == "false"
     source = (ROOT / "actions/capture-screenshot/capture-details.ps1").read_text()
+    assert "Save-MenuImage" not in source
+    assert "GetFileNameWithoutExtension($Output)" in source
     for marker in ("ui inspect -a $app --depth $TreeDepth --json", "Capture-Controls", "--action expand", "--action collapse", "$stem.tree.json"):
         assert marker in source
     details = next(s for s in load(".github/workflows/capture-screenshot-smoke.yml")["jobs"]["smoke"]["steps"] if s.get("id") == "details")

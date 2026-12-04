@@ -70,4 +70,4 @@ Supported runner labels: windows-2022, windows-2025, windows-latest. An unlocked
 
 ## Notepad acceptance test
 
-The smoke matrix now launches the actual Windows Notepad with a unique document (without a hidden PowerShell parent). First it tests direct WinApp inspect and screenshot; then the composite; then the consolidated accessibility JSON, individual control images and menu capture. The previous synthetic WinForms test was removed. These separate checks distinguish failures in the native launch, direct WinApp capture, wrapper and optional accessibility features.
+The smoke matrix now launches the actual Windows Notepad with a unique document (without a hidden PowerShell parent). First it tests direct WinApp inspect and screenshot; then the composite; then the consolidated accessibility JSON, individual control images and menu capture. The previous synthetic WinForms test was removed. The real Notepad test also caught a stale helper name in popup capture, which has now been corrected. These separate checks distinguish failures in the native launch, direct WinApp capture, wrapper and optional accessibility features.
