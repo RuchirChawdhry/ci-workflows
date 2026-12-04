@@ -121,6 +121,11 @@ jobs:
             $leaf = switch ($name) { File { 'Open fixture' } Edit { 'Copy fixture' } More { 'Nested fixture command' } }
             if ($snapshot -notmatch [regex]::Escape($leaf)) { throw "Expected open menu item: $leaf" }
           }
+      - name: Probe PrintWindow fallback when hosted WGC is blank
+        if: always()
+        shell: pwsh
+        run: |
+          & ./tests/fixtures/foreground-screenshot/printwindow-diagnostic.ps1
       - name: Upload screenshot
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
