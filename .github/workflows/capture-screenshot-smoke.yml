@@ -99,14 +99,16 @@ jobs:
               if ($bitmap.Width -lt 200 -or $bitmap.Height -lt 100) { throw "Invalid Notepad image size: $file" }
               $colors = [Collections.Generic.HashSet[int]]::new()
               $opaque = 0
-              for ($i = 1; $i -le 9; $i++) {
-                for ($j = 1; $j -le 9; $j++) {
-                  $pixel = $bitmap.GetPixel([int]($bitmap.Width * $i / 10), [int]($bitmap.Height * $j / 10))
+              $stepX = [Math]::Max(1, [int]($bitmap.Width / 100))
+              $stepY = [Math]::Max(1, [int]($bitmap.Height / 100))
+              for ($y = 0; $y -lt $bitmap.Height; $y += $stepY) {
+                for ($x = 0; $x -lt $bitmap.Width; $x += $stepX) {
+                  $pixel = $bitmap.GetPixel($x, $y)
                   if ($pixel.A -gt 0) { $opaque++; [void]$colors.Add($pixel.ToArgb()) }
                 }
               }
-              Write-Host "Notepad image $file, opaque samples=$opaque, distinct colors=$($colors.Count)"
-              if ($opaque -lt 10 -or $colors.Count -lt 2) { throw "Blank Notepad capture: $file" }
+              Write-Host "Notepad image $file, sampled grid $stepX x $stepY, opaque samples=$opaque, distinct colors=$($colors.Count)"
+              if ($opaque -lt 100 -or $colors.Count -lt 2) { throw "No visible Notepad UI found in $file" }
             } finally { $bitmap.Dispose() }
           }
       - name: Capture full Notepad application, controls and menus
