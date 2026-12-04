@@ -156,7 +156,7 @@ jobs:
           fi
       - name: Upload workbench screenshots
         if: always() && inputs.screenshots
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: $/actions/upload-evidence
         with:
           name: workbench-screenshots
           path: |
@@ -165,7 +165,7 @@ jobs:
           if-no-files-found: error
       - name: Upload validation artifacts
         if: always() && !inputs.screenshots
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: $/actions/upload-evidence
         with:
           name: vscode-${{ inputs.runner }}-${{ inputs.preset }}-${{ inputs.vscode-version }}
           path: |

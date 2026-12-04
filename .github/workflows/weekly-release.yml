@@ -82,17 +82,14 @@ jobs:
 
       - name: Publish weekly GitHub Release
         if: steps.decide.outputs.changed == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SNAPSHOT_TAG: ${{ steps.decide.outputs.tag }}
-        run: |
-          set -euo pipefail
-          gh release create "$SNAPSHOT_TAG" \
-            "dist/weekly/ci-workflows-$SNAPSHOT_TAG.zip" \
-            dist/weekly/SHA256SUMS.txt \
-            --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" \
-            --title "Weekly snapshot $SNAPSHOT_TAG" \
-            --notes "Automated snapshot of .github/workflows/, actions/, scripts/, assets/, README.md and LICENSE. Published only when included files differ from the previous weekly release." \
-            --generate-notes \
-            --latest
+        uses: ./actions/publish-release
+        with:
+          tag: ${{ steps.decide.outputs.tag }}
+          asset-directory: dist/weekly
+          files: ci-workflows-${{ steps.decide.outputs.tag }}.zip
+          checksum: verify
+          tag-mode: new
+          title: Weekly snapshot ${{ steps.decide.outputs.tag }}
+          notes: Automated snapshot of .github/workflows/, actions/, scripts/, assets/, README.md and LICENSE. Published only when included files differ from the previous weekly release.
+          generate-notes: 'true'
+          latest: 'true'

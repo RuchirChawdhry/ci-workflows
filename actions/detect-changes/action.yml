@@ -1,0 +1,29 @@
+name: Detect changed components
+description: Filter changed repository paths for selective CI. Caller supplies checkout with history for push comparisons.
+inputs:
+  filters:
+    description: dorny paths-filter YAML mapping or repository-relative filter file
+    required: true
+  base:
+    description: Base ref or SHA; PR events use the pull request files API
+    required: false
+    default: ''
+  ref:
+    description: Head ref or SHA for git comparisons
+    required: false
+    default: ''
+outputs:
+  changes:
+    description: JSON array of matching component names
+    value: ${{ steps.filter.outputs.changes }}
+runs:
+  using: composite
+  steps:
+    - name: Detect changes
+      id: filter
+      uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+      with:
+        filters: ${{ inputs.filters }}
+        base: ${{ inputs.base }}
+        ref: ${{ inputs.ref }}
+        token: ${{ github.token }}

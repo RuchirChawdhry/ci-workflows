@@ -26,7 +26,7 @@ def test_build_checks_metadata_and_artifacts():
     blob = '\n'.join(str(s.get('run', '')) for s in steps)
     assert 'uv build' in blob and '--sdist' in blob and '--wheel' in blob
     assert 'twine check --strict' in blob
-    assert any('actions/upload-artifact@' in step.get('uses', '') and step['with']['if-no-files-found'] == 'error' for step in steps)
+    assert any(step.get('uses') == '$/actions/upload-evidence' and step['with']['if-no-files-found'] == 'error' for step in steps)
     # Self-repository syntax pins the action to the called workflow's own commit.
     assert any(step.get('uses') == '$/actions/test-python-cli' for step in steps)
 

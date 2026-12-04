@@ -1,0 +1,91 @@
+name: Selective CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: selective-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  detect:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    outputs:
+      changes: ${{ steps.changed.outputs.changes || '[]' }}
+      full: ${{ steps.changed.outcome != 'success' || steps.changed.outputs.changes == '' || github.event_name == 'workflow_dispatch' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Detect changed components
+        id: changed
+        if: github.event_name != 'workflow_dispatch' && github.event.before != '0000000000000000000000000000000000000000' && (github.event_name != 'pull_request' || github.event.pull_request.changed_files < 3000)
+        continue-on-error: true
+        uses: ./actions/detect-changes
+        with:
+          filters: .github/ci-paths.yml
+          base: ${{ github.event_name == 'push' && github.event.before || '' }}
+          ref: ${{ github.event_name == 'push' && github.event.after || '' }}
+  node:
+    needs: detect
+    if: ${{ always() && !cancelled() && (needs.detect.result != 'success' || needs.detect.outputs.full == 'true' || contains(fromJSON(needs.detect.outputs.changes || '[]'), 'shared') || contains(fromJSON(needs.detect.outputs.changes || '[]'), 'node')) }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/node-ci-smoke.yml
+  task:
+    needs: detect
+    if: ${{ always() && !cancelled() && (needs.detect.result != 'success' || needs.detect.outputs.full == 'true' || contains(fromJSON(needs.detect.outputs.changes || '[]'), 'shared') || contains(fromJSON(needs.detect.outputs.changes || '[]'), 'task')) }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/setup-task-smoke.yml
+  release:
+    needs: detect
+    if: ${{ always() && !cancelled() && (needs.detect.result != 'success' || needs.detect.outputs.full == 'true' || contains(fromJSON(needs.detect.outputs.changes || '[]'), 'shared') || contains(fromJSON(needs.detect.outputs.changes || '[]'), 'release')) }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/weekly-release-smoke.yml
+  foundation:
+    needs: detect
+    if: ${{ always() && !cancelled() && (needs.detect.result != 'success' || needs.detect.outputs.full == 'true' || contains(fromJSON(needs.detect.outputs.changes || '[]'), 'shared') || contains(fromJSON(needs.detect.outputs.changes || '[]'), 'foundation')) }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/central-foundation-smoke.yml
+  selective-gate:
+    name: Selective CI gate
+    if: always()
+    needs: [detect, node, task, release, foundation]
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - name: Verify all selected suites succeeded
+        shell: bash
+        env:
+          DETECT: ${{ needs.detect.result }}
+          NODE: ${{ needs.node.result }}
+          TASK: ${{ needs.task.result }}
+          RELEASE: ${{ needs.release.result }}
+          FOUNDATION: ${{ needs.foundation.result }}
+          EXPECT_NODE: ${{ needs.detect.outputs.full == 'true' || contains(fromJSON(needs.detect.outputs.changes || '[]'), 'shared') || contains(fromJSON(needs.detect.outputs.changes || '[]'), 'node') }}
+          EXPECT_TASK: ${{ needs.detect.outputs.full == 'true' || contains(fromJSON(needs.detect.outputs.changes || '[]'), 'shared') || contains(fromJSON(needs.detect.outputs.changes || '[]'), 'task') }}
+          EXPECT_RELEASE: ${{ needs.detect.outputs.full == 'true' || contains(fromJSON(needs.detect.outputs.changes || '[]'), 'shared') || contains(fromJSON(needs.detect.outputs.changes || '[]'), 'release') }}
+          EXPECT_FOUNDATION: ${{ needs.detect.outputs.full == 'true' || contains(fromJSON(needs.detect.outputs.changes || '[]'), 'shared') || contains(fromJSON(needs.detect.outputs.changes || '[]'), 'foundation') }}
+        run: |
+          set -euo pipefail
+          [[ "$DETECT" == success ]]
+          for suite in NODE TASK RELEASE FOUNDATION; do
+            expected="EXPECT_$suite"
+            if [[ "${!expected}" == true ]]; then
+              [[ "${!suite}" == success ]] || { echo "$suite was selected but did not succeed" >&2; exit 1; }
+            else
+              [[ "${!suite}" == skipped || "${!suite}" == success ]] || exit 1
+            fi
+          done

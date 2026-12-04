@@ -66,7 +66,8 @@ def test_release_workflow_schedule_and_security():
     steps = job["steps"]
     assert any("fetch-depth" in s.get("with", {}) and str(s["with"]["fetch-depth"]) == "0" for s in steps)
     scripts = "\n".join(s.get("run", "") for s in steps)
-    assert "gh release create" in scripts
+    assert any(s.get("uses") == "./actions/publish-release" for s in steps)
+    assert "gh release create" in (ROOT / "actions/publish-release/publish.sh").read_text()
     assert "scripts/weekly_release.py" in scripts
     assert "weekly-$(date -u +%F)" in scripts
     assert "gh release view" in scripts
@@ -162,7 +163,7 @@ def test_smoke_workflow_only_builds_not_publishes():
         (ROOT / ".github/workflows/weekly-release-smoke.yml").read_text(),
         Loader=yaml.BaseLoader,
     )
-    assert "pull_request" in wf["on"]
+    assert "workflow_call" in wf["on"] and "workflow_dispatch" in wf["on"]
     assert wf["permissions"] == {"contents": "read"}
     steps = wf["jobs"]["archive"]["steps"]
     script = "\n".join(step.get("run", "") for step in steps)

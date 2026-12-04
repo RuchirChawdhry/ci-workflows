@@ -1,12 +1,7 @@
 name: Node.js CI consumer smoke
 
 on:
-  pull_request:
-    paths:
-      - '.github/workflows/node-ci*.yml'
-      - 'tests/test_node_ci_contract.py'
-      - 'tests/fixtures/node-app/**'
-      - 'docs/node-ci.md'
+  workflow_call:
   workflow_dispatch:
 
 permissions:

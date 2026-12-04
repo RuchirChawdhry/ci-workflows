@@ -1,12 +1,7 @@
 name: Weekly release bundle dry run
 
 on:
-  pull_request:
-    paths:
-      - '.github/workflows/weekly-release.yml'
-      - '.github/workflows/weekly-release-smoke.yml'
-      - 'scripts/weekly_release.py'
-      - 'tests/test_weekly_release_contract.py'
+  workflow_call:
   workflow_dispatch:
 
 permissions:
