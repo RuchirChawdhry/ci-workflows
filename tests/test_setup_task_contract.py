@@ -34,7 +34,7 @@ def test_task_action_contract():
 def test_smoke_matrix_and_real_task_execution():
     workflow = load(".github/workflows/setup-task-smoke.yml")
     assert workflow["permissions"] == {"contents": "read"}
-    assert "pull_request" in workflow["on"]
+    assert "workflow_call" in workflow["on"] and "workflow_dispatch" in workflow["on"]
     job = workflow["jobs"]["smoke"]
     assert job["strategy"]["matrix"]["runner"] == [
         "ubuntu-latest", "ubuntu-slim", "windows-2022", "windows-2025", "windows-latest"

@@ -1,0 +1,104 @@
+name: Central CI foundation smoke
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  portable-yq:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-slim, windows-2022, windows-2025, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./actions/setup-yq
+      - name: Exercise actual YAML reads and writes
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          printf 'tasks:\n  build:\n    enabled: false\n' > evidence/sample.yml
+          yq -i '.tasks.build.enabled = true' evidence/sample.yml
+          [[ "$(yq '.tasks.build.enabled' evidence/sample.yml | tr -d '\r')" == true ]]
+          yq -o=json '.' evidence/sample.yml > evidence/sample.json
+      - uses: ./actions/upload-evidence
+        id: upload
+        with:
+          name: foundation-${{ matrix.runner }}
+          path: evidence/
+          retention-days: '7'
+      - name: Verify artifact outputs
+        shell: bash
+        env:
+          ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
+          DIGEST: ${{ steps.upload.outputs.artifact-digest }}
+        run: |
+          [[ "$ARTIFACT_ID" =~ ^[0-9]+$ && "$DIGEST" =~ ^[a-fA-F0-9]{64}$ ]]
+  release-dry-run:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Prepare assets
+        run: |
+          mkdir -p dist
+          printf 'example artifact\n' > dist/example.zip
+          printf '{"passed":true}\n' > dist/report.json
+      - name: Generate manifest and validate
+        uses: ./actions/publish-release
+        with:
+          tag: v0.0.0-smoke
+          asset-directory: dist
+          files: |
+            *.zip
+            *.json
+          checksum: generate
+          dry-run: 'true'
+      - name: Verify existing manifest
+        uses: ./actions/publish-release
+        with:
+          tag: v0.0.0-smoke
+          asset-directory: dist
+          files: |
+            *.zip
+            *.json
+          checksum: verify
+          dry-run: 'true'
+      - name: Verify checksums independently
+        working-directory: dist
+        run: sha256sum --check SHA256SUMS.txt
+      - name: Reject tampered asset
+        shell: bash
+        env:
+          RELEASE_TAG: v0.0.0-smoke
+          ASSET_DIR: dist
+          FILE_PATTERNS: |
+            *.zip
+            *.json
+          TARGET_SHA: ${{ github.sha }}
+          TAG_MODE: new
+          CHECKSUM: verify
+          TITLE: ''
+          NOTES: ''
+          NOTES_FILE: ''
+          GENERATE_NOTES: 'true'
+          DRAFT: 'false'
+          PRERELEASE: 'false'
+          LATEST: auto
+          DRY_RUN: 'true'
+        run: |
+          printf 'tampered\n' >> dist/example.zip
+          if bash actions/publish-release/publish.sh; then
+            echo 'Tampered asset was incorrectly accepted' >&2
+            exit 1
+          fi

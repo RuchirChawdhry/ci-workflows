@@ -1,17 +1,7 @@
 name: Go Task setup smoke
 
 on:
-  pull_request:
-    paths:
-      - 'actions/setup-task/**'
-      - '.github/workflows/setup-task-smoke.yml'
-      - 'tests/test_setup_task_contract.py'
-  push:
-    branches: [main]
-    paths:
-      - 'actions/setup-task/**'
-      - '.github/workflows/setup-task-smoke.yml'
-      - 'tests/test_setup_task_contract.py'
+  workflow_call:
   workflow_dispatch:
 
 permissions:
