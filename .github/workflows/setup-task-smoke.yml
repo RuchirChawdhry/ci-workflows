@@ -33,7 +33,7 @@ jobs:
         id: task
         uses: ./actions/setup-task
         with:
-          version: v3.42.1
+          version: v3.55.0
           cache: 'false'
       - name: Execute real Taskfile
         shell: bash
@@ -41,7 +41,7 @@ jobs:
           INSTALLED_VERSION: ${{ steps.task.outputs.version }}
         run: |
           set -euo pipefail
-          [[ "$INSTALLED_VERSION" == 3.42.1 ]]
+          [[ "$INSTALLED_VERSION" == 3.55.0 ]]
           cat > Taskfile.setup-task-smoke.yml <<'EOF'
           version: '3'
           tasks:
@@ -55,7 +55,7 @@ jobs:
       - name: Verify cached archive installation
         uses: ./actions/setup-task
         with:
-          version: '3.42.1'
+          version: '3.55.0'
           cache: 'true'
       - name: Verify Task remains usable
         shell: bash

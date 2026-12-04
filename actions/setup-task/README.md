@@ -6,7 +6,7 @@ Installs an exact version of the [official Task CLI](https://taskfile.dev/) in t
 - name: Set up Go Task
   uses: RuchirChawdhry/ci-workflows/actions/setup-task@main
   with:
-    version: '3.42.1'
+    version: '3.55.0'
     cache: 'true'
 - run: task --version
 ```
@@ -21,7 +21,7 @@ The smoke matrix is limited to `ubuntu-latest`, `ubuntu-slim`, `windows-2022`, `
 
 | Input | Default | Description |
 | --- | --- | --- |
-| version | 3.42.1 | Exact stable version, optionally prefixed with v. Ranges and latest are refused. |
+| version | 3.55.0 | Exact stable version, optionally prefixed with v. Ranges and latest are refused. |
 | cache | true | Enable archive caching by OS/architecture/version. |
 
 Output: `version` is the normalized verified version.

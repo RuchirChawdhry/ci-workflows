@@ -12,7 +12,7 @@ def load(path):
 def test_task_action_contract():
     action = load("actions/setup-task/action.yml")
     assert action["runs"]["using"] == "composite"
-    assert action["inputs"]["version"]["default"] == "3.42.1"
+    assert action["inputs"]["version"]["default"] == "3.55.0"
     assert action["inputs"]["cache"]["default"] == "true"
     assert action["outputs"]["version"]["value"] == "${{ steps.plan.outputs.version }}"
     steps = action["runs"]["steps"]
