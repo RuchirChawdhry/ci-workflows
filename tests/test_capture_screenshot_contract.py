@@ -19,6 +19,8 @@ def test_capture_uses_pinned_winapp_and_foreground_handle():
     assert setup["with"]["version"] == "v0.8.0"
     script = (ROOT / "actions/capture-screenshot/capture.ps1").read_text()
     assert "GetForegroundWindow()" in script
+    assert "$env:TARGET_HWND" in script and "$env:TARGET_PID" in script
+    assert "ui screenshot -w $handle --output $temporary" in script
     assert "ui screenshot -w $handle --capture-screen --output $temporary" in script
     assert "$env:EXPECTED_TITLE" in script
     assert "[Drawing.Image]::FromFile($temporary)" in script
@@ -36,7 +38,9 @@ def test_smoke_checks_real_foreground_window_and_pixels():
     capture = next(s for s in steps if s.get("uses") == "./actions/capture-screenshot")
     assert capture["with"]["expected-title"] == "Central CI Foreground Screenshot Fixture"
     assert capture["with"]["setup-winapp"] == "false"
-    verify = next(s for s in steps if s["name"] == "Verify screenshot content")
+    assert capture["with"]["window-hwnd"] == "${{ env.FIXTURE_HWND }}"
+    assert capture["with"]["app-pid"] == "${{ env.FIXTURE_PID }}"
+    verify = next(s for s in steps if s.get("name") == "Verify screenshot content")
     assert "GetPixel" in verify["run"]
     assert "CAPTURE_HWND" in verify["run"]
     assert (ROOT / "tests/fixtures/foreground-screenshot/show.ps1").is_file()

@@ -10,6 +10,14 @@ inputs:
     description: Optional exact foreground window title; fail rather than capture a different window
     required: false
     default: ''
+  window-hwnd:
+    description: Optional decimal HWND of an already-running window; avoids requiring a foreground window in the runner process
+    required: false
+    default: ''
+  app-pid:
+    description: Optional decimal process ID for application capture or validating window-hwnd
+    required: false
+    default: ''
   capture-mode:
     description: foreground (one visible window) or application (all WinApp-discovered process windows)
     required: false
@@ -56,7 +64,7 @@ outputs:
     description: Absolute path to the captured PNG
     value: ${{ steps.capture.outputs.path }}
   hwnd:
-    description: Captured foreground window handle in decimal
+    description: Captured or explicitly targeted window handle in decimal, empty when targeting only a PID
     value: ${{ steps.capture.outputs.hwnd }}
 
   tree-path:
@@ -91,6 +99,8 @@ runs:
         CAPTURE_OUTPUT: ${{ inputs.output }}
         EXPECTED_TITLE: ${{ inputs.expected-title }}
         CAPTURE_MODE: ${{ inputs.capture-mode }}
+        TARGET_HWND: ${{ inputs.window-hwnd }}
+        TARGET_PID: ${{ inputs.app-pid }}
         CAPTURE_TREE: ${{ inputs.capture-tree }}
         TREE_DEPTH: ${{ inputs.tree-depth }}
         CAPTURE_MENUS: ${{ inputs.capture-menus }}

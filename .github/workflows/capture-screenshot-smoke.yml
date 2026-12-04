@@ -49,6 +49,89 @@ jobs:
             if ($process.HasExited -or [DateTime]::UtcNow -ge $deadline) { throw 'Fixture did not reach the foreground' }
             Start-Sleep -Milliseconds 200
           }
+          $windowHandle = (Get-Content -LiteralPath $ready -Raw).Trim()
+          if ($windowHandle -notmatch '^[1-9][0-9]+
+      - name: Capture foreground fixture
+        id: capture
+        uses: ./actions/capture-screenshot
+        with:
+          output: screenshots/foreground.png
+          expected-title: Central CI Foreground Screenshot Fixture
+          window-hwnd: ${{ env.FIXTURE_HWND }}
+          app-pid: ${{ env.FIXTURE_PID }}
+          setup-winapp: 'false'
+      - name: Verify screenshot content
+        shell: pwsh
+        env:
+          SCREENSHOT: ${{ steps.capture.outputs.path }}
+          CAPTURE_HWND: ${{ steps.capture.outputs.hwnd }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ready = Join-Path $env:RUNNER_TEMP 'foreground-fixture.ready'
+          if ((Get-Content -LiteralPath $ready -Raw).Trim() -ne $env:CAPTURE_HWND) { throw 'Wrong window captured' }
+          Add-Type -AssemblyName System.Drawing
+          $bitmap = [Drawing.Bitmap]::new($env:SCREENSHOT)
+          try {
+            if ($bitmap.Width -lt 300 -or $bitmap.Height -lt 200) { throw 'Unexpected screenshot dimensions' }
+            $center = $bitmap.GetPixel([int]($bitmap.Width / 2), [int]($bitmap.Height / 2))
+            if ($center.R -gt 60 -or $center.G -lt 120 -or $center.B -lt 140) { throw "Fixture color not present: $center" }
+          } finally { $bitmap.Dispose() }
+      - name: Capture application, tree and menus
+        id: details
+        uses: ./actions/capture-screenshot
+        with:
+          output: screenshots/application.png
+          expected-title: Central CI Foreground Screenshot Fixture
+          setup-winapp: 'false'
+          capture-mode: application
+          capture-tree: 'true'
+          capture-menus: 'true'
+          capture-controls: 'true'
+      - name: Verify accessibility and menu evidence
+        shell: pwsh
+        env:
+          TREE_PATH: ${{ steps.details.outputs.tree-path }}
+          CONTROLS_PATH: ${{ steps.details.outputs.controls-path }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Add-Type -AssemblyName System.Drawing
+          $report = Get-Content -LiteralPath $env:TREE_PATH -Raw | ConvertFrom-Json -Depth 512
+          $tree = $report.snapshots.initial
+          if (!$tree.windows -or $tree.windows[0].title -ne 'Central CI Foreground Screenshot Fixture') { throw 'Unexpected tree' }
+          $root = Split-Path -Parent $env:TREE_PATH
+          if (@(Get-ChildItem -LiteralPath $root -Recurse -File -Filter '*.json').Count -ne 1) { throw 'Expected exactly one JSON evidence file' }
+          if (@(Get-ChildItem -LiteralPath $root -Recurse -File -Filter '*.txt').Count -ne 0) { throw 'Unexpected text tree export' }
+          foreach ($name in @('Capture fixture button', 'Capture fixture input')) {
+            $control = @($report.controls | Where-Object { $_.snapshot -eq 'initial' -and $_.name -eq $name -and $_.status -eq 'captured' })
+            if ($control.Count -ne 1) { throw "Expected individual control capture: $name" }
+            $bitmap = [Drawing.Bitmap]::new((Join-Path $root $control[0].image))
+            try {
+              if ($bitmap.Width -lt 10 -or $bitmap.Height -lt 10 -or $bitmap.Width -gt 300 -or $bitmap.Height -gt 100) { throw 'Control screenshot must be an element crop' }
+            } finally { $bitmap.Dispose() }
+          }
+          foreach ($name in @('File', 'Edit', 'More')) {
+            $match = @($report.menus | Where-Object { $_.menuPath[-1] -eq $name -and $_.status -eq 'captured' })
+            if ($match.Count -ne 1) { throw "Expected captured menu: $name" }
+            if (!(Test-Path -LiteralPath (Join-Path $root $match[0].applicationImage))) { throw 'Menu PNG missing' }
+            $snapshot = $report.snapshots.($match[0].tree) | ConvertTo-Json -Depth 100
+            $leaf = switch ($name) { File { 'Open fixture' } Edit { 'Copy fixture' } More { 'Nested fixture command' } }
+            if ($snapshot -notmatch [regex]::Escape($leaf)) { throw "Expected open menu item: $leaf" }
+          }
+      - name: Upload screenshot
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: foreground-${{ matrix.runner }}
+          path: screenshots/
+          if-no-files-found: warn
+      - name: Close fixture
+        if: always()
+        shell: pwsh
+        run: |
+          if ($env:FIXTURE_PID -match '^\d+$') { Stop-Process -Id ([int]$env:FIXTURE_PID) -ErrorAction SilentlyContinue }
+) { throw 'Fixture did not publish a valid HWND' }
+          "FIXTURE_HWND=$windowHandle" >> $env:GITHUB_ENV
+          Write-Host "Fixture process $($process.Id), window $windowHandle"
       - name: Capture foreground fixture
         id: capture
         uses: ./actions/capture-screenshot
