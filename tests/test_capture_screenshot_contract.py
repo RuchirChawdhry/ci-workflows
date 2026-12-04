@@ -13,7 +13,7 @@ def test_capture_uses_pinned_winapp_and_foreground_handle():
     action = load("actions/capture-screenshot/action.yml")
     assert action["runs"]["using"] == "composite"
     assert action["inputs"]["setup-winapp"]["default"] == "true"
-    assert set(action["outputs"]) == {"path", "hwnd"}
+    assert set(action["outputs"]) == {"path", "hwnd", "tree-path", "tree-text-path", "menus-path", "menu-manifest"}
     setup = next(s for s in action["runs"]["steps"] if "uses" in s)
     assert setup["uses"] == "microsoft/setup-WinAppCli@9288bd0729bd3f71e2ed1b9eb247dc91470b824e"
     assert setup["with"]["version"] == "v0.8.0"
@@ -40,3 +40,23 @@ def test_smoke_checks_real_foreground_window_and_pixels():
     assert "GetPixel" in verify["run"]
     assert "CAPTURE_HWND" in verify["run"]
     assert (ROOT / "tests/fixtures/foreground-screenshot/show.ps1").is_file()
+
+def test_optional_application_tree_and_menu_contract():
+    action = load("actions/capture-screenshot/action.yml")
+    inputs = action["inputs"]
+    assert inputs["capture-mode"]["default"] == "foreground"
+    assert inputs["capture-tree"]["default"] == "false"
+    assert inputs["capture-menus"]["default"] == "false"
+    script = (ROOT / "actions/capture-screenshot/capture.ps1").read_text()
+    assert "GetWindowThreadProcessId" in script
+    assert 'ui screenshot -a "$appProcessId"' in script
+    details = (ROOT / "actions/capture-screenshot/capture-details.ps1").read_text()
+    assert "ui inspect -a $app --depth $TreeDepth --json" in details
+    assert "--action expand" in details and "--action collapse" in details
+    assert "--action invoke" not in details and "ui click" not in details
+    assert "hasMoreChildren" in details and "manifest.json" in details
+    workflow = load(".github/workflows/capture-screenshot-smoke.yml")
+    capture = next(s for s in workflow["jobs"]["smoke"]["steps"] if s.get("id") == "details")
+    assert capture["with"]["capture-mode"] == "application"
+    assert capture["with"]["capture-tree"] == "true"
+    assert capture["with"]["capture-menus"] == "true"

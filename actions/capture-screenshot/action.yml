@@ -1,5 +1,5 @@
 name: Capture foreground screenshot
-description: Capture the currently foregrounded Windows application as PNG using Microsoft WinApp CLI.
+description: Capture a foreground window or its application, accessibility tree and menus using Microsoft WinApp CLI.
 
 inputs:
   output:
@@ -10,6 +10,30 @@ inputs:
     description: Optional exact foreground window title; fail rather than capture a different window
     required: false
     default: ''
+  capture-mode:
+    description: foreground (one visible window) or application (all WinApp-discovered process windows)
+    required: false
+    default: foreground
+  capture-tree:
+    description: Export the application's accessibility tree as JSON and readable text
+    required: false
+    default: 'false'
+  tree-depth:
+    description: Maximum WinApp UIA inspection depth, 1 through 100
+    required: false
+    default: '25'
+  capture-menus:
+    description: Explore expandable UIA menu items and capture each open menu state
+    required: false
+    default: 'false'
+  menu-depth:
+    description: Maximum menu nesting depth, 1 through 10
+    required: false
+    default: '5'
+  menu-limit:
+    description: Maximum menu expansions per invocation, 1 through 100
+    required: false
+    default: '30'
   setup-winapp:
     description: Install pinned WinApp CLI; false uses an existing compatible winapp on PATH
     required: false
@@ -22,6 +46,19 @@ outputs:
   hwnd:
     description: Captured foreground window handle in decimal
     value: ${{ steps.capture.outputs.hwnd }}
+
+  tree-path:
+    description: Absolute JSON accessibility tree path, or empty
+    value: ${{ steps.capture.outputs.tree-path }}
+  tree-text-path:
+    description: Absolute readable accessibility tree path, or empty
+    value: ${{ steps.capture.outputs.tree-text-path }}
+  menus-path:
+    description: Absolute directory of menu evidence, or empty
+    value: ${{ steps.capture.outputs.menus-path }}
+  menu-manifest:
+    description: Absolute menu coverage manifest path, or empty
+    value: ${{ steps.capture.outputs.menu-manifest }}
 
 runs:
   using: composite
@@ -44,5 +81,11 @@ runs:
       env:
         CAPTURE_OUTPUT: ${{ inputs.output }}
         EXPECTED_TITLE: ${{ inputs.expected-title }}
+        CAPTURE_MODE: ${{ inputs.capture-mode }}
+        CAPTURE_TREE: ${{ inputs.capture-tree }}
+        TREE_DEPTH: ${{ inputs.tree-depth }}
+        CAPTURE_MENUS: ${{ inputs.capture-menus }}
+        MENU_DEPTH: ${{ inputs.menu-depth }}
+        MENU_LIMIT: ${{ inputs.menu-limit }}
       run: |
         & (Join-Path $env:GITHUB_ACTION_PATH 'capture.ps1')

@@ -14,6 +14,18 @@ $form.ClientSize = [Drawing.Size]::new(640, 400)
 $form.StartPosition = 'CenterScreen'
 $form.BackColor = [Drawing.Color]::FromArgb(20, 170, 200)
 $form.TopMost = $true
+$menu = [Windows.Forms.MenuStrip]::new()
+$fileMenu = [Windows.Forms.ToolStripMenuItem]::new('File')
+$editMenu = [Windows.Forms.ToolStripMenuItem]::new('Edit')
+$moreMenu = [Windows.Forms.ToolStripMenuItem]::new('More')
+[void]$moreMenu.DropDownItems.Add('Nested fixture command')
+[void]$fileMenu.DropDownItems.Add('Open fixture')
+[void]$fileMenu.DropDownItems.Add($moreMenu)
+[void]$editMenu.DropDownItems.Add('Copy fixture')
+[void]$menu.Items.Add($fileMenu)
+[void]$menu.Items.Add($editMenu)
+$form.MainMenuStrip = $menu
+$form.Controls.Add($menu)
 $timer = [Windows.Forms.Timer]::new()
 $timer.Interval = 200
 $ready = Join-Path $env:RUNNER_TEMP 'foreground-fixture.ready'

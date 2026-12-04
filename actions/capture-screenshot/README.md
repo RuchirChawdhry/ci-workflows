@@ -1,6 +1,6 @@
 # Capture foreground screenshot (Windows)
 
-Capture the already-active window in the current interactive Windows desktop using Microsoft WinApp CLI. The action does not launch applications, select a background application, or capture the entire desktop.
+Capture the already-active window or its application in the current interactive Windows desktop using Microsoft WinApp CLI. Optionally export its accessibility tree and explore menus. The action does not launch applications, select a background application, or capture the entire desktop.
 
 ```yaml
 - name: Capture foreground application
@@ -22,12 +22,40 @@ Pin the action to a reviewed commit for reproducibility.
 | --- | --- | --- |
 | output | screenshots/foreground.png | Workspace-relative or absolute PNG path. Replaces existing file only on successful capture. |
 | expected-title | empty | Optional exact, case-sensitive window title guard. |
+| capture-mode | foreground | foreground: one window's visible screen region; application: WinApp composite of windows associated with the foreground process. |
+| capture-tree | false | Export the application UIA tree as JSON and readable text. |
+| tree-depth | 25 | Inspection depth (1–100); WinApp may impose additional limits. |
+| capture-menus | false | Explore visible enabled UIA MenuItems that expose a collapsed ExpandCollapse state; never click/invoke leaves. |
+| menu-depth | 5 | Maximum nested menu depth (1–10). |
+| menu-limit | 30 | Maximum menu expansion attempts (1–100). |
 | setup-winapp | true | Install WinApp CLI v0.8.0 using Microsoft's pinned setup action; false reuses a compatible CLI on PATH. |
 
-Outputs: `path` (absolute PNG path), `hwnd` (decimal window handle).
+Outputs: `path` (absolute PNG path), `hwnd` (decimal foreground window handle), `tree-path`, `tree-text-path`, `menus-path`, `menu-manifest` (optional absolute paths).
+
+## Capture application evidence
+
+```yaml
+- name: Capture application and menus
+  id: screenshot
+  uses: RuchirChawdhry/ci-workflows/actions/capture-screenshot@main
+  with:
+    output: screenshots/application.png
+    capture-mode: application
+    capture-tree: 'true'
+    capture-menus: 'true'
+    tree-depth: '25'
+    menu-depth: '5'
+    menu-limit: '30'
+```
+
+Produces application.png, application.tree.json, application.tree.txt and application.menus/ with a manifest, sequential open-menu application PNGs, per-menu UIA snapshots and cropped popup PNGs when a new visible Menu container is exposed. Upload the screenshots/ directory to retain all evidence. Choose a fresh output stem for menu captures; existing menu evidence directories are refused. The main screenshot and tree may remain if a later optional step fails; use the manifest to distinguish successful captures from failures.
+
+Application mode targets the PID owning the original foreground window, not every process in an application suite. WinApp may compose multiple windows, and can omit unowned popups or inaccessible windows. Tree snapshots include disabled and offscreen elements that UIA exposes, but not undisclosed or virtualized controls, and can be depth-limited. Inspect hasMoreChildren and coverage.TruncatedTree before treating an export as complete. This is a structural tree export, not a raster image of every element.
+
+Menu exploration is opt-in because expanding menus changes UI state. It only uses explicit ExpandCollapse actions on visible enabled MenuItems, waits for expanded state and newly visible items, captures evidence, recursively explores newly visible expandable submenus, then collapses each branch. It never clicks leaf commands, guesses context-menu targets, opens arbitrary buttons or claims coverage of custom menus that do not expose UIA patterns. It may leave menus changed if the provider fails to collapse; an error stops exploration when collapse cannot be verified. Manifest records bounds, initial visible items, per-branch status and errors. The menu PNG is an application composite; a separate popup crop is saved when WinApp exposes a new Menu container. Unsupported menus and unowned overlays may not appear in the PNG; inspect the artifacts. No menu discovery is not proof that the application has no menus. Depth/attempt bounds are reported, not silently treated as exhaustive. UIA tree files can include sensitive control names and values; publish only from trusted test applications.
 
 For workflows where installing tooling might disturb focus, install WinApp first, launch the app, ensure it is foregrounded, then call this action with `setup-winapp: 'false'`.
 
-The action queries GetForegroundWindow immediately before capture and passes that handle to `winapp ui screenshot -w <hwnd> --capture-screen`. WinApp checks foreground ownership before reading the window's on-screen region, including visible overlays. A race can still occur between the action's observation and WinApp's foreground verification; WinApp can reactivate the selected window. Use the title guard where capturing the wrong window is unacceptable. No full-desktop fallback is attempted. The screenshot is decoded as PNG before publication. A valid PNG is not proof of nonblank content; the smoke test independently checks known fixture pixels.
+In foreground mode, the action queries GetForegroundWindow immediately before capture and passes that handle to `winapp ui screenshot -w <hwnd> --capture-screen`. WinApp checks foreground ownership before reading the window's on-screen region, including visible overlays. A race can still occur between the action's observation and WinApp's foreground verification; WinApp can reactivate the selected window. Use the title guard where capturing the wrong window is unacceptable. No full-desktop fallback is attempted. The screenshot is decoded as PNG before publication. A valid PNG is not proof of nonblank content; the smoke test independently checks known fixture pixels.
 
 Supported runner labels: windows-2022, windows-2025, windows-latest. An unlocked interactive desktop in the same session as the application is required; service/session-zero, locked desktops and protected content are not supported. Windows Server 2022 compatibility and hosted desktop availability must be established by the smoke matrix; no interactive session provisioning is attempted. The caller controls launch, readiness, cleanup and artifact upload. Do not capture sensitive desktop content; uploaded screenshots follow the caller's artifact access policy.

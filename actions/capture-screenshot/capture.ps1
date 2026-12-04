@@ -1,5 +1,21 @@
 $ErrorActionPreference = 'Stop'
 
+# Validate optional inputs before touching the application.
+if ($env:CAPTURE_MODE -cnotin @('foreground', 'application')) { throw 'capture-mode must be foreground or application' }
+foreach ($flag in @($env:CAPTURE_TREE, $env:CAPTURE_MENUS)) {
+    if ($flag -cnotin @('true', 'false')) { throw 'capture-tree and capture-menus must be true or false' }
+}
+function Read-BoundedInteger([string]$value, [int]$maximum, [string]$name) {
+    $parsed = 0
+    if (![int]::TryParse($value, [ref]$parsed) -or $parsed -lt 1 -or $parsed -gt $maximum) {
+        throw "$name must be an integer from 1 to $maximum"
+    }
+    return $parsed
+}
+$treeDepth = Read-BoundedInteger $env:TREE_DEPTH 100 'tree-depth'
+$menuDepth = Read-BoundedInteger $env:MENU_DEPTH 10 'menu-depth'
+$menuLimit = Read-BoundedInteger $env:MENU_LIMIT 100 'menu-limit'
+
 # Resolve the destination before observing focus; avoid publishing a stale image on failure.
 if ([string]::IsNullOrWhiteSpace($env:CAPTURE_OUTPUT) -or $env:CAPTURE_OUTPUT -match '[\r\n]') {
     throw 'output must be a nonempty PNG path without line breaks'
@@ -20,6 +36,7 @@ public static class CentralCiForeground {
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
     [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hwnd);
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int maxCount);
 }
 '@
@@ -41,7 +58,14 @@ try {
         throw 'Foreground changed before capture; no screenshot captured'
     }
     $handle = $hwnd.ToInt64().ToString([Globalization.CultureInfo]::InvariantCulture)
-    & $winapp ui screenshot -w $handle --capture-screen --output $temporary
+    [uint32]$appProcessId = 0
+    [void][CentralCiForeground]::GetWindowThreadProcessId($hwnd, [ref]$appProcessId)
+    if ($appProcessId -eq 0) { throw 'Could not resolve the foreground application process' }
+    if ($env:CAPTURE_MODE -ceq 'application') {
+        & $winapp ui screenshot -a "$appProcessId" --output $temporary
+    } else {
+        & $winapp ui screenshot -w $handle --capture-screen --output $temporary
+    }
     if ($LASTEXITCODE -ne 0) { throw "WinApp screenshot failed (exit $LASTEXITCODE)" }
     if (![IO.File]::Exists($temporary)) { throw 'WinApp did not produce a PNG' }
 
@@ -58,6 +82,9 @@ try {
     [IO.File]::Move($temporary, $output, $true)
     "path=$output" >> $env:GITHUB_OUTPUT
     "hwnd=$handle" >> $env:GITHUB_OUTPUT
+    if ($env:CAPTURE_TREE -ceq 'true' -or $env:CAPTURE_MENUS -ceq 'true') {
+        & (Join-Path $PSScriptRoot 'capture-details.ps1') -WinApp $winapp -AppProcessId $appProcessId -Output $output -TreeDepth $treeDepth -MenuDepth $menuDepth -MenuLimit $menuLimit -CaptureTree ($env:CAPTURE_TREE -ceq 'true') -CaptureMenus ($env:CAPTURE_MENUS -ceq 'true')
+    }
 } finally {
     if ([IO.File]::Exists($temporary)) { [IO.File]::Delete($temporary) }
 }

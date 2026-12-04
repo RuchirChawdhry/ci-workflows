@@ -72,12 +72,43 @@ jobs:
             $center = $bitmap.GetPixel([int]($bitmap.Width / 2), [int]($bitmap.Height / 2))
             if ($center.R -gt 60 -or $center.G -lt 120 -or $center.B -lt 140) { throw "Fixture color not present: $center" }
           } finally { $bitmap.Dispose() }
+      - name: Capture application, tree and menus
+        id: details
+        uses: ./actions/capture-screenshot
+        with:
+          output: screenshots/application.png
+          expected-title: Central CI Foreground Screenshot Fixture
+          setup-winapp: 'false'
+          capture-mode: application
+          capture-tree: 'true'
+          capture-menus: 'true'
+      - name: Verify accessibility and menu evidence
+        shell: pwsh
+        env:
+          TREE_PATH: ${{ steps.details.outputs.tree-path }}
+          TREE_TEXT: ${{ steps.details.outputs.tree-text-path }}
+          MENU_MANIFEST: ${{ steps.details.outputs.menu-manifest }}
+          MENU_PATH: ${{ steps.details.outputs.menus-path }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tree = Get-Content -LiteralPath $env:TREE_PATH -Raw | ConvertFrom-Json -Depth 200
+          if (!$tree.windows -or $tree.windows[0].title -ne 'Central CI Foreground Screenshot Fixture') { throw 'Unexpected tree' }
+          if (!(Select-String -LiteralPath $env:TREE_TEXT -SimpleMatch 'File' -Quiet)) { throw 'Menu missing from text tree' }
+          $report = Get-Content -LiteralPath $env:MENU_MANIFEST -Raw | ConvertFrom-Json
+          foreach ($name in @('File', 'Edit', 'More')) {
+            $match = @($report.menus | Where-Object { $_.menuPath[-1] -eq $name -and $_.status -eq 'captured' })
+            if ($match.Count -ne 1) { throw "Expected captured menu: $name" }
+            if (!(Test-Path -LiteralPath (Join-Path $env:MENU_PATH $match[0].applicationImage))) { throw 'Menu PNG missing' }
+            $snapshot = Get-Content -LiteralPath (Join-Path $env:MENU_PATH $match[0].tree) -Raw
+            $leaf = switch ($name) { File { 'Open fixture' } Edit { 'Copy fixture' } More { 'Nested fixture command' } }
+            if ($snapshot -notmatch [regex]::Escape($leaf)) { throw "Expected open menu item: $leaf" }
+          }
       - name: Upload screenshot
         if: success()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: foreground-${{ matrix.runner }}
-          path: screenshots/foreground.png
+          path: screenshots/
           if-no-files-found: error
       - name: Close fixture
         if: always()
