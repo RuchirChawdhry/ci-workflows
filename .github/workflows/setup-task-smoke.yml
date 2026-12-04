@@ -1,0 +1,62 @@
+name: Go Task setup smoke
+
+on:
+  pull_request:
+    paths:
+      - 'actions/setup-task/**'
+      - '.github/workflows/setup-task-smoke.yml'
+      - 'tests/test_setup_task_contract.py'
+  push:
+    branches: [main]
+    paths:
+      - 'actions/setup-task/**'
+      - '.github/workflows/setup-task-smoke.yml'
+      - 'tests/test_setup_task_contract.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-slim, windows-2022, windows-2025, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned Task without cache
+        id: task
+        uses: ./actions/setup-task
+        with:
+          version: v3.42.1
+          cache: 'false'
+      - name: Execute real Taskfile
+        shell: bash
+        env:
+          INSTALLED_VERSION: ${{ steps.task.outputs.version }}
+        run: |
+          set -euo pipefail
+          [[ "$INSTALLED_VERSION" == 3.42.1 ]]
+          cat > Taskfile.setup-task-smoke.yml <<'EOF'
+          version: '3'
+          tasks:
+            smoke:
+              cmds:
+                - echo central-ci-task-ok
+          EOF
+          task --version
+          task --taskfile Taskfile.setup-task-smoke.yml --list-all
+          task --taskfile Taskfile.setup-task-smoke.yml --silent smoke | grep -Fx central-ci-task-ok
+      - name: Verify cached archive installation
+        uses: ./actions/setup-task
+        with:
+          version: '3.42.1'
+          cache: 'true'
+      - name: Verify Task remains usable
+        shell: bash
+        run: task --taskfile Taskfile.setup-task-smoke.yml --silent smoke | grep -Fx central-ci-task-ok

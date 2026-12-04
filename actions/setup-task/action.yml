@@ -1,0 +1,148 @@
+name: Set up Go Task
+description: Install a pinned official Task binary on Linux or Windows and add it to PATH.
+
+inputs:
+  version:
+    description: Exact stable Task version (with or without a leading v)
+    required: false
+    default: '3.42.1'
+  cache:
+    description: Cache the release archive (true or false); checksums are verified on every invocation
+    required: false
+    default: 'true'
+
+outputs:
+  version:
+    description: Normalized installed version
+    value: ${{ steps.plan.outputs.version }}
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve Task release
+      id: plan
+      shell: bash
+      env:
+        REQUESTED_VERSION: ${{ inputs.version }}
+        CACHE_ENABLED: ${{ inputs.cache }}
+      run: |
+        set -euo pipefail
+        version="${REQUESTED_VERSION#v}"
+        if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          echo 'Task version must be an exact stable version, such as 3.42.1' >&2
+          exit 1
+        fi
+        case "$CACHE_ENABLED" in true|false) ;; *) echo 'cache must be true or false' >&2; exit 1 ;; esac
+        case "$RUNNER_ARCH" in
+          X64) arch=amd64 ;;
+          ARM64) arch=arm64 ;;
+          *) echo "Unsupported architecture: $RUNNER_ARCH" >&2; exit 1 ;;
+        esac
+        case "$RUNNER_OS" in
+          Linux) archive="task_linux_${arch}.tar.gz" ;;
+          Windows) archive="task_windows_${arch}.zip" ;;
+          *) echo "Unsupported OS: $RUNNER_OS" >&2; exit 1 ;;
+        esac
+        printf 'version=%s\narchive=%s\n' "$version" "$archive" >> "$GITHUB_OUTPUT"
+
+    - name: Cache Task release archive
+      if: inputs.cache == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/central-ci-task/${{ steps.plan.outputs.version }}/${{ steps.plan.outputs.archive }}
+        key: central-ci-task-v1-${{ steps.plan.outputs.version }}-${{ steps.plan.outputs.archive }}
+
+    - name: Install Task on Linux
+      if: runner.os == 'Linux'
+      shell: bash
+      env:
+        TASK_VERSION: ${{ steps.plan.outputs.version }}
+        TASK_ARCHIVE: ${{ steps.plan.outputs.archive }}
+      run: |
+        set -euo pipefail
+        root="$RUNNER_TEMP/central-ci-task/$TASK_VERSION"
+        mkdir -p "$root"
+        stage="$(mktemp -d "$root/install.XXXXXXXX")"
+        trap 'rm -rf "$stage"' EXIT
+        base="https://github.com/go-task/task/releases/download/v$TASK_VERSION"
+        curl --fail --silent --show-error --location --retry 3 --connect-timeout 15 --max-time 120 "$base/task_checksums.txt" -o "$stage/checksums.txt"
+        expected="$(awk -v file="$TASK_ARCHIVE" '$2 == file || $2 == "*" file {print $1}' "$stage/checksums.txt")"
+        if [[ ! "$expected" =~ ^[a-fA-F0-9]{64}$ ]]; then
+          echo "Missing or ambiguous SHA-256 for $TASK_ARCHIVE" >&2
+          exit 1
+        fi
+        archive="$root/$TASK_ARCHIVE"
+        if [[ ! -f "$archive" ]] || ! (cd "$root" && printf '%s  %s\n' "$expected" "$TASK_ARCHIVE" | sha256sum --check --status); then
+          rm -f "$archive"
+          curl --fail --silent --show-error --location --retry 3 --connect-timeout 15 --max-time 120 "$base/$TASK_ARCHIVE" -o "$stage/archive"
+          printf '%s  %s\n' "$expected" "$stage/archive" | sha256sum --check
+          mv "$stage/archive" "$archive"
+        fi
+        tar -xzf "$archive" -C "$stage" task
+        bin="$root/bin"
+        mkdir -p "$bin"
+        install -m 0755 "$stage/task" "$bin/task"
+        actual="$("$bin/task" --version)"
+        printf '%s\n' "$actual"
+        escaped_version="${TASK_VERSION//./\\.}"
+        if [[ ! "$actual" =~ (^|[[:space:]])v?${escaped_version}($|[[:space:]]) ]]; then
+          echo 'Installed Task version does not match the requested version' >&2
+          exit 1
+        fi
+        printf '%s\n' "$bin" >> "$GITHUB_PATH"
+
+    - name: Install Task on Windows
+      if: runner.os == 'Windows'
+      shell: pwsh
+      env:
+        TASK_VERSION: ${{ steps.plan.outputs.version }}
+        TASK_ARCHIVE: ${{ steps.plan.outputs.archive }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $root = Join-Path $env:RUNNER_TEMP "central-ci-task/$env:TASK_VERSION"
+        $stage = Join-Path $root ("install." + [Guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $stage -Force | Out-Null
+        try {
+          $base = "https://github.com/go-task/task/releases/download/v$env:TASK_VERSION"
+          $checksums = Join-Path $stage 'checksums.txt'
+          Invoke-WebRequest -Uri "$base/task_checksums.txt" -OutFile $checksums -MaximumRetryCount 3 -RetryIntervalSec 2 -TimeoutSec 120
+          $pattern = '^([a-fA-F0-9]{64})\s+\*?' + [regex]::Escape($env:TASK_ARCHIVE) + '\s*$'
+          $hashes = @(Get-Content -LiteralPath $checksums | ForEach-Object {
+            if ($_ -match $pattern) { $Matches[1] }
+          })
+          if ($hashes.Count -ne 1) { throw "Missing or ambiguous SHA-256 for $env:TASK_ARCHIVE" }
+          $expected = $hashes[0]
+          $archive = Join-Path $root $env:TASK_ARCHIVE
+          if (!(Test-Path -LiteralPath $archive -PathType Leaf) -or
+              (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $expected) {
+            if (Test-Path -LiteralPath $archive) { Remove-Item -LiteralPath $archive -Force }
+            $download = Join-Path $stage 'download.zip'
+            Invoke-WebRequest -Uri "$base/$env:TASK_ARCHIVE" -OutFile $download -MaximumRetryCount 3 -RetryIntervalSec 2 -TimeoutSec 120
+            if ((Get-FileHash -LiteralPath $download -Algorithm SHA256).Hash -ne $expected) { throw 'Task archive checksum mismatch' }
+            Move-Item -LiteralPath $download -Destination $archive
+          }
+          $extract = Join-Path $stage 'extract'
+          Expand-Archive -LiteralPath $archive -DestinationPath $extract
+          $bin = Join-Path $root 'bin'
+          New-Item -ItemType Directory -Path $bin -Force | Out-Null
+          $exe = Join-Path $bin 'task.exe'
+          Copy-Item -LiteralPath (Join-Path $extract 'task.exe') -Destination $exe -Force
+          $actual = (& $exe --version | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0) { throw 'Task version command failed' }
+          Write-Host $actual
+          if ($actual -notmatch ('(^|\s)v?' + [regex]::Escape($env:TASK_VERSION) + '($|\s)')) { throw 'Installed Task version does not match the requested version' }
+          $bin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+        } finally {
+          Remove-Item -LiteralPath $stage -Recurse -Force
+        }
+
+    - name: Verify Task on PATH
+      shell: bash
+      env:
+        TASK_VERSION: ${{ steps.plan.outputs.version }}
+      run: |
+        set -euo pipefail
+        actual="$(task --version)"
+        printf '%s\n' "$actual"
+        escaped_version="${TASK_VERSION//./\\.}"
+        [[ "$actual" =~ (^|[[:space:]])v?${escaped_version}($|[[:space:]]) ]]
