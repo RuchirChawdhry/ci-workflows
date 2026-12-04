@@ -65,13 +65,7 @@ function Save-EvidenceImage([string]$file, [string[]]$target) {
     try {
         & $WinApp ui screenshot @target --output $temp | Out-Host
         if ($LASTEXITCODE -ne 0) { throw "WinApp element or application screenshot failed (exit $LASTEXITCODE)" }
-        Add-Type -AssemblyName System.Drawing
-        $image = [Drawing.Image]::FromFile($temp)
-        try {
-            if ($image.RawFormat.Guid -ne [Drawing.Imaging.ImageFormat]::Png.Guid -or $image.Width -le 0 -or $image.Height -le 0) {
-                throw 'Invalid evidence screenshot PNG'
-            }
-        } finally { $image.Dispose() }
+        & (Join-Path $PSScriptRoot 'verify-image.ps1') -Path $temp
         [IO.File]::Move($temp, $file, $true)
     } finally {
         if ([IO.File]::Exists($temp)) { [IO.File]::Delete($temp) }

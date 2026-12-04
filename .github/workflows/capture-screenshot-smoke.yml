@@ -33,6 +33,12 @@ jobs:
         uses: microsoft/setup-WinAppCli@9288bd0729bd3f71e2ed1b9eb247dc91470b824e # v0.3.0
         with:
           version: v0.8.0
+      - name: Verify ImageMagick toolchain
+        shell: pwsh
+        run: |
+          $magick = (Get-Command magick -CommandType Application -ErrorAction Stop).Source
+          & $magick -version
+          if ($LASTEXITCODE -ne 0) { throw 'ImageMagick unavailable on this Windows runner' }
       - name: Launch actual Windows Notepad
         shell: pwsh
         run: |
@@ -92,24 +98,8 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           if ($env:CAPTURE_HWND -ne $env:NOTEPAD_HWND) { throw 'Wrong Notepad HWND' }
-          Add-Type -AssemblyName System.Drawing
           foreach ($file in @('screenshots/notepad-direct.png', $env:CAPTURE_PATH)) {
-            $bitmap = [Drawing.Bitmap]::new((Resolve-Path -LiteralPath $file).Path)
-            try {
-              if ($bitmap.Width -lt 200 -or $bitmap.Height -lt 100) { throw "Invalid Notepad image size: $file" }
-              $colors = [Collections.Generic.HashSet[int]]::new()
-              $opaque = 0
-              $stepX = [Math]::Max(1, [int]($bitmap.Width / 100))
-              $stepY = [Math]::Max(1, [int]($bitmap.Height / 100))
-              for ($y = 0; $y -lt $bitmap.Height; $y += $stepY) {
-                for ($x = 0; $x -lt $bitmap.Width; $x += $stepX) {
-                  $pixel = $bitmap.GetPixel($x, $y)
-                  if ($pixel.A -gt 0) { $opaque++; [void]$colors.Add($pixel.ToArgb()) }
-                }
-              }
-              Write-Host "Notepad image $file, sampled grid $stepX x $stepY, opaque samples=$opaque, distinct colors=$($colors.Count)"
-              if ($opaque -lt 100 -or $colors.Count -lt 2) { throw "No visible Notepad UI found in $file" }
-            } finally { $bitmap.Dispose() }
+            & ./actions/capture-screenshot/verify-image.ps1 -Path $file -RequireNonUniform
           }
       - name: Capture full Notepad application, controls and menus
         id: details
