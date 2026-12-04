@@ -1,0 +1,48 @@
+name: Capture foreground screenshot
+description: Capture the currently foregrounded Windows application as PNG using Microsoft WinApp CLI.
+
+inputs:
+  output:
+    description: PNG destination, relative to the workspace or an absolute path
+    required: false
+    default: screenshots/foreground.png
+  expected-title:
+    description: Optional exact foreground window title; fail rather than capture a different window
+    required: false
+    default: ''
+  setup-winapp:
+    description: Install pinned WinApp CLI; false uses an existing compatible winapp on PATH
+    required: false
+    default: 'true'
+
+outputs:
+  path:
+    description: Absolute path to the captured PNG
+    value: ${{ steps.capture.outputs.path }}
+  hwnd:
+    description: Captured foreground window handle in decimal
+    value: ${{ steps.capture.outputs.hwnd }}
+
+runs:
+  using: composite
+  steps:
+    - name: Validate Windows runner and inputs
+      shell: pwsh
+      env:
+        SETUP_WINAPP: ${{ inputs.setup-winapp }}
+      run: |
+        if ($env:RUNNER_OS -ne 'Windows') { throw 'Foreground screenshot requires Windows' }
+        if ($env:SETUP_WINAPP -cnotin @('true', 'false')) { throw 'setup-winapp must be true or false' }
+    - name: Set up Microsoft WinApp CLI
+      if: inputs.setup-winapp == 'true'
+      uses: microsoft/setup-WinAppCli@9288bd0729bd3f71e2ed1b9eb247dc91470b824e # v0.3.0
+      with:
+        version: v0.8.0
+    - name: Capture current foreground window
+      id: capture
+      shell: pwsh
+      env:
+        CAPTURE_OUTPUT: ${{ inputs.output }}
+        EXPECTED_TITLE: ${{ inputs.expected-title }}
+      run: |
+        & (Join-Path $env:GITHUB_ACTION_PATH 'capture.ps1')

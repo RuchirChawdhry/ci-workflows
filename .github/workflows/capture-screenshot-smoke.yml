@@ -1,0 +1,86 @@
+name: Foreground screenshot smoke
+
+on:
+  pull_request:
+    paths:
+      - 'actions/capture-screenshot/**'
+      - '.github/workflows/capture-screenshot-smoke.yml'
+      - 'tests/fixtures/foreground-screenshot/**'
+      - 'tests/test_capture_screenshot_contract.py'
+  push:
+    branches: [main]
+    paths:
+      - 'actions/capture-screenshot/**'
+      - '.github/workflows/capture-screenshot-smoke.yml'
+      - 'tests/fixtures/foreground-screenshot/**'
+      - 'tests/test_capture_screenshot_contract.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-2022, windows-2025, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install WinApp before launching the fixture
+        uses: microsoft/setup-WinAppCli@9288bd0729bd3f71e2ed1b9eb247dc91470b824e # v0.3.0
+        with:
+          version: v0.8.0
+      - name: Launch foreground fixture
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $fixture = Join-Path $env:GITHUB_WORKSPACE 'tests/fixtures/foreground-screenshot/show.ps1'
+          $ready = Join-Path $env:RUNNER_TEMP 'foreground-fixture.ready'
+          Remove-Item -LiteralPath $ready -ErrorAction SilentlyContinue
+          $process = Start-Process pwsh -WindowStyle Hidden -ArgumentList @('-NoProfile', '-STA', '-File', ('"' + $fixture + '"')) -PassThru
+          "FIXTURE_PID=$($process.Id)" >> $env:GITHUB_ENV
+          $deadline = [DateTime]::UtcNow.AddSeconds(30)
+          while (!(Test-Path -LiteralPath $ready)) {
+            if ($process.HasExited -or [DateTime]::UtcNow -ge $deadline) { throw 'Fixture did not reach the foreground' }
+            Start-Sleep -Milliseconds 200
+          }
+      - name: Capture foreground fixture
+        id: capture
+        uses: ./actions/capture-screenshot
+        with:
+          output: screenshots/foreground.png
+          expected-title: Central CI Foreground Screenshot Fixture
+          setup-winapp: 'false'
+      - name: Verify screenshot content
+        shell: pwsh
+        env:
+          SCREENSHOT: ${{ steps.capture.outputs.path }}
+          CAPTURE_HWND: ${{ steps.capture.outputs.hwnd }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ready = Join-Path $env:RUNNER_TEMP 'foreground-fixture.ready'
+          if ((Get-Content -LiteralPath $ready -Raw).Trim() -ne $env:CAPTURE_HWND) { throw 'Wrong window captured' }
+          Add-Type -AssemblyName System.Drawing
+          $bitmap = [Drawing.Bitmap]::new($env:SCREENSHOT)
+          try {
+            if ($bitmap.Width -lt 300 -or $bitmap.Height -lt 200) { throw 'Unexpected screenshot dimensions' }
+            $center = $bitmap.GetPixel([int]($bitmap.Width / 2), [int]($bitmap.Height / 2))
+            if ($center.R -gt 60 -or $center.G -lt 120 -or $center.B -lt 140) { throw "Fixture color not present: $center" }
+          } finally { $bitmap.Dispose() }
+      - name: Upload screenshot
+        if: success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: foreground-${{ matrix.runner }}
+          path: screenshots/foreground.png
+          if-no-files-found: error
+      - name: Close fixture
+        if: always()
+        shell: pwsh
+        run: |
+          if ($env:FIXTURE_PID -match '^\d+$') { Stop-Process -Id ([int]$env:FIXTURE_PID) -ErrorAction SilentlyContinue }
