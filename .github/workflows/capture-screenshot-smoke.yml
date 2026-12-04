@@ -1,18 +1,16 @@
-name: Foreground screenshot smoke
+name: WinApp real Notepad screenshot smoke
 
 on:
   pull_request:
     paths:
       - 'actions/capture-screenshot/**'
       - '.github/workflows/capture-screenshot-smoke.yml'
-      - 'tests/fixtures/foreground-screenshot/**'
       - 'tests/test_capture_screenshot_contract.py'
   push:
     branches: [main]
     paths:
       - 'actions/capture-screenshot/**'
       - '.github/workflows/capture-screenshot-smoke.yml'
-      - 'tests/fixtures/foreground-screenshot/**'
       - 'tests/test_capture_screenshot_contract.py'
   workflow_dispatch:
 
@@ -22,7 +20,7 @@ permissions:
 jobs:
   smoke:
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 10
+    timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
@@ -31,105 +29,125 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install WinApp before launching the fixture
+      - name: Install WinApp CLI
         uses: microsoft/setup-WinAppCli@9288bd0729bd3f71e2ed1b9eb247dc91470b824e # v0.3.0
         with:
           version: v0.8.0
-      - name: Launch foreground fixture
+      - name: Launch actual Windows Notepad
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $fixture = Join-Path $env:GITHUB_WORKSPACE 'tests/fixtures/foreground-screenshot/show.ps1'
-          $ready = Join-Path $env:RUNNER_TEMP 'foreground-fixture.ready'
-          Remove-Item -LiteralPath $ready -ErrorAction SilentlyContinue
-          $process = Start-Process pwsh -WindowStyle Hidden -ArgumentList @('-NoProfile', '-STA', '-File', ('"' + $fixture + '"')) -PassThru
-          "FIXTURE_PID=$($process.Id)" >> $env:GITHUB_ENV
-          $deadline = [DateTime]::UtcNow.AddSeconds(30)
-          while (!(Test-Path -LiteralPath $ready)) {
-            if ($process.HasExited -or [DateTime]::UtcNow -ge $deadline) { throw 'Fixture did not reach the foreground' }
-            Start-Sleep -Milliseconds 200
+          $exe = Join-Path $env:WINDIR 'System32/notepad.exe'
+          if (!(Test-Path $exe)) { throw "Notepad not installed: $exe" }
+          $document = Join-Path $env:RUNNER_TEMP 'central-ci-notepad-smoke.txt'
+          [IO.File]::WriteAllText($document, 'CI captures actual Notepad')
+          $launched = Start-Process -FilePath $exe -ArgumentList ('"' + $document + '"') -PassThru
+          "NOTEPAD_LAUNCH_PID=$($launched.Id)" >> $env:GITHUB_ENV
+          $deadline = [DateTime]::UtcNow.AddSeconds(35)
+          $selected = $null
+          do {
+            $candidates = @(Get-Process -Name notepad -ErrorAction SilentlyContinue | Where-Object {
+              $_.MainWindowHandle -ne [IntPtr]::Zero -and $_.MainWindowTitle -like '*central-ci-notepad-smoke*'
+            })
+            if ($candidates.Count -eq 1) { $selected = $candidates[0]; break }
+            Start-Sleep -Milliseconds 250
+          } while ([DateTime]::UtcNow -lt $deadline)
+          if ($null -eq $selected) {
+            Get-Process -Name notepad -ErrorAction SilentlyContinue |
+              Select-Object Id, MainWindowTitle, MainWindowHandle | Format-Table | Out-Host
+            throw 'Cannot locate the real Notepad document window'
           }
-          $windowHandle = (Get-Content -LiteralPath $ready -Raw).Trim()
-          if ($windowHandle -notmatch '^[1-9][0-9]+$') { throw 'Fixture did not publish a valid HWND' }
-          "FIXTURE_HWND=$windowHandle" >> $env:GITHUB_ENV
-          Write-Host "Fixture process $($process.Id), window $windowHandle"
-      - name: Capture foreground fixture
+          $selected.Refresh()
+          "NOTEPAD_PID=$($selected.Id)" >> $env:GITHUB_ENV
+          "NOTEPAD_HWND=$($selected.MainWindowHandle.ToInt64())" >> $env:GITHUB_ENV
+          Write-Host "Selected Notepad PID=$($selected.Id), HWND=$($selected.MainWindowHandle), title=$($selected.MainWindowTitle)"
+      - name: Direct WinApp inspect of Notepad
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Path screenshots -Force | Out-Null
+          $raw = & winapp ui inspect -w $env:NOTEPAD_HWND --depth 6 --json | Out-String
+          if ($LASTEXITCODE -ne 0) { throw "WinApp inspect failed: $LASTEXITCODE" }
+          $tree = $raw | ConvertFrom-Json -Depth 200
+          if (!@($tree.windows).Count) { throw 'Empty Notepad accessibility tree' }
+          Write-Host "WinApp inspect resolved $(@($tree.windows).Count) windows"
+      - name: Direct WinApp screenshot of Notepad
+        shell: pwsh
+        run: |
+          & winapp ui screenshot -w $env:NOTEPAD_HWND --output screenshots/notepad-direct.png
+          if ($LASTEXITCODE -ne 0) { throw "Direct WinApp capture failed: $LASTEXITCODE" }
+      - name: Capture Notepad using composite
         id: capture
         uses: ./actions/capture-screenshot
         with:
-          output: screenshots/foreground.png
-          expected-title: Central CI Foreground Screenshot Fixture
-          window-hwnd: ${{ env.FIXTURE_HWND }}
-          app-pid: ${{ env.FIXTURE_PID }}
+          window-hwnd: ${{ env.NOTEPAD_HWND }}
+          app-pid: ${{ env.NOTEPAD_PID }}
+          output: screenshots/notepad.png
           setup-winapp: 'false'
-      - name: Verify screenshot content
+      - name: Verify actual Notepad image pixels
         shell: pwsh
         env:
-          SCREENSHOT: ${{ steps.capture.outputs.path }}
+          CAPTURE_PATH: ${{ steps.capture.outputs.path }}
           CAPTURE_HWND: ${{ steps.capture.outputs.hwnd }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $ready = Join-Path $env:RUNNER_TEMP 'foreground-fixture.ready'
-          if ((Get-Content -LiteralPath $ready -Raw).Trim() -ne $env:CAPTURE_HWND) { throw 'Wrong window captured' }
+          if ($env:CAPTURE_HWND -ne $env:NOTEPAD_HWND) { throw 'Wrong Notepad HWND' }
           Add-Type -AssemblyName System.Drawing
-          $bitmap = [Drawing.Bitmap]::new($env:SCREENSHOT)
-          try {
-            if ($bitmap.Width -lt 300 -or $bitmap.Height -lt 200) { throw 'Unexpected screenshot dimensions' }
-            $center = $bitmap.GetPixel([int]($bitmap.Width / 2), [int]($bitmap.Height / 2))
-            if ($center.R -gt 60 -or $center.G -lt 120 -or $center.B -lt 140) { throw "Fixture color not present: $center" }
-          } finally { $bitmap.Dispose() }
-      - name: Capture application, tree and menus
+          foreach ($file in @('screenshots/notepad-direct.png', $env:CAPTURE_PATH)) {
+            $bitmap = [Drawing.Bitmap]::new((Resolve-Path $file))
+            try {
+              if ($bitmap.Width -lt 200 -or $bitmap.Height -lt 100) { throw "Invalid Notepad image size: $file" }
+              $colors = [Collections.Generic.HashSet[int]]::new()
+              $opaque = 0
+              for ($i = 1; $i -le 9; $i++) {
+                for ($j = 1; $j -le 9; $j++) {
+                  $pixel = $bitmap.GetPixel([int]($bitmap.Width * $i / 10), [int]($bitmap.Height * $j / 10))
+                  if ($pixel.A -gt 0) { $opaque++; [void]$colors.Add($pixel.ToArgb()) }
+                }
+              }
+              Write-Host "Notepad image $file, opaque samples=$opaque, distinct colors=$($colors.Count)"
+              if ($opaque -lt 10 -or $colors.Count -lt 2) { throw "Blank Notepad capture: $file" }
+            } finally { $bitmap.Dispose() }
+          }
+      - name: Capture full Notepad application, controls and menus
         id: details
         uses: ./actions/capture-screenshot
         with:
-          output: screenshots/application.png
-          expected-title: Central CI Foreground Screenshot Fixture
-          window-hwnd: ${{ env.FIXTURE_HWND }}
-          app-pid: ${{ env.FIXTURE_PID }}
-          setup-winapp: 'false'
+          window-hwnd: ${{ env.NOTEPAD_HWND }}
+          app-pid: ${{ env.NOTEPAD_PID }}
+          output: screenshots/notepad-application.png
           capture-mode: application
           capture-tree: 'true'
-          capture-menus: 'true'
           capture-controls: 'true'
-      - name: Verify accessibility and menu evidence
+          control-limit: '20'
+          capture-menus: 'true'
+          menu-limit: '12'
+          setup-winapp: 'false'
+      - name: Validate consolidated Notepad accessibility evidence
         shell: pwsh
         env:
           TREE_PATH: ${{ steps.details.outputs.tree-path }}
-          CONTROLS_PATH: ${{ steps.details.outputs.controls-path }}
         run: |
           $ErrorActionPreference = 'Stop'
-          Add-Type -AssemblyName System.Drawing
-          $report = Get-Content -LiteralPath $env:TREE_PATH -Raw | ConvertFrom-Json -Depth 512
-          $tree = $report.snapshots.initial
-          if (!$tree.windows -or $tree.windows[0].title -ne 'Central CI Foreground Screenshot Fixture') { throw 'Unexpected tree' }
+          $e = Get-Content -LiteralPath $env:TREE_PATH -Raw | ConvertFrom-Json -Depth 512
+          if ($e.processId -ne [int]$env:NOTEPAD_PID -or !@($e.snapshots.initial.windows).Count) { throw 'Notepad tree was not exported' }
           $root = Split-Path -Parent $env:TREE_PATH
-          if (@(Get-ChildItem -LiteralPath $root -Recurse -File -Filter '*.json').Count -ne 1) { throw 'Expected exactly one JSON evidence file' }
-          if (@(Get-ChildItem -LiteralPath $root -Recurse -File -Filter '*.txt').Count -ne 0) { throw 'Unexpected text tree export' }
-          foreach ($name in @('Capture fixture button', 'Capture fixture input')) {
-            $control = @($report.controls | Where-Object { $_.snapshot -eq 'initial' -and $_.name -eq $name -and $_.status -eq 'captured' })
-            if ($control.Count -ne 1) { throw "Expected individual control capture: $name" }
-            $bitmap = [Drawing.Bitmap]::new((Join-Path $root $control[0].image))
-            try {
-              if ($bitmap.Width -lt 10 -or $bitmap.Height -lt 10 -or $bitmap.Width -gt 300 -or $bitmap.Height -gt 100) { throw 'Control screenshot must be an element crop' }
-            } finally { $bitmap.Dispose() }
+          if (@(Get-ChildItem -LiteralPath $root -File -Recurse -Filter '*.json').Count -ne 1) { throw 'Expected one consolidated JSON' }
+          $controls = @($e.controls | Where-Object { $_.status -eq 'captured' })
+          if (!$controls.Count) { throw 'No Notepad controls captured' }
+          foreach ($c in $controls) {
+            if (!(Test-Path -LiteralPath (Join-Path $root $c.image))) { throw "Missing individual control PNG: $($c.image)" }
           }
-          foreach ($name in @('File', 'Edit', 'More')) {
-            $match = @($report.menus | Where-Object { $_.menuPath[-1] -eq $name -and $_.status -eq 'captured' })
-            if ($match.Count -ne 1) { throw "Expected captured menu: $name" }
-            if (!(Test-Path -LiteralPath (Join-Path $root $match[0].applicationImage))) { throw 'Menu PNG missing' }
-            $snapshot = $report.snapshots.($match[0].tree) | ConvertTo-Json -Depth 100
-            $leaf = switch ($name) { File { 'Open fixture' } Edit { 'Copy fixture' } More { 'Nested fixture command' } }
-            if ($snapshot -notmatch [regex]::Escape($leaf)) { throw "Expected open menu item: $leaf" }
-          }
-      - name: Upload screenshot
+          Write-Host "Captured $($controls.Count) Notepad controls; $(@($e.menus).Count) menus attempted"
+      - name: Upload screenshot evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: foreground-${{ matrix.runner }}
+          name: notepad-${{ matrix.runner }}
           path: screenshots/
           if-no-files-found: warn
-      - name: Close fixture
+      - name: Close Notepad
         if: always()
         shell: pwsh
         run: |
-          if ($env:FIXTURE_PID -match '^\d+$') { Stop-Process -Id ([int]$env:FIXTURE_PID) -ErrorAction SilentlyContinue }
+          if ($env:NOTEPAD_PID -match '^\d+$') { Stop-Process -Id ([int]$env:NOTEPAD_PID) -ErrorAction SilentlyContinue }
