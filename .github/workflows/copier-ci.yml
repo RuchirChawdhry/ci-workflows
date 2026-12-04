@@ -160,8 +160,6 @@ jobs:
         working-directory: .ci-generated
         run: |
           set -euo pipefail
-          npm install --global corepack@0.34.5
-          corepack enable pnpm
           pnpm install --frozen-lockfile
       - name: Typecheck Chromium project
         id: typecheck_chromium_project
