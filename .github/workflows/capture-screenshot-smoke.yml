@@ -94,7 +94,7 @@ jobs:
           if ($env:CAPTURE_HWND -ne $env:NOTEPAD_HWND) { throw 'Wrong Notepad HWND' }
           Add-Type -AssemblyName System.Drawing
           foreach ($file in @('screenshots/notepad-direct.png', $env:CAPTURE_PATH)) {
-            $bitmap = [Drawing.Bitmap]::new((Resolve-Path $file))
+            $bitmap = [Drawing.Bitmap]::new((Resolve-Path -LiteralPath $file).Path)
             try {
               if ($bitmap.Width -lt 200 -or $bitmap.Height -lt 100) { throw "Invalid Notepad image size: $file" }
               $colors = [Collections.Generic.HashSet[int]]::new()
