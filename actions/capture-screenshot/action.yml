@@ -1,0 +1,113 @@
+name: Capture foreground screenshot
+description: Capture a foreground window or its application, accessibility tree, individual controls and menus using Microsoft WinApp CLI.
+
+inputs:
+  output:
+    description: PNG destination, relative to the workspace or an absolute path
+    required: false
+    default: screenshots/foreground.png
+  expected-title:
+    description: Optional exact foreground window title; fail rather than capture a different window
+    required: false
+    default: ''
+  window-hwnd:
+    description: Optional decimal HWND of an already-running window; avoids requiring a foreground window in the runner process
+    required: false
+    default: ''
+  app-pid:
+    description: Optional decimal process ID for application capture or validating window-hwnd
+    required: false
+    default: ''
+  capture-mode:
+    description: foreground (one visible window) or application (all WinApp-discovered process windows)
+    required: false
+    default: foreground
+  capture-tree:
+    description: Export the application's accessibility tree as one consolidated JSON file
+    required: false
+    default: 'false'
+  tree-depth:
+    description: Maximum WinApp UIA inspection depth, 1 through 100
+    required: false
+    default: '25'
+  capture-menus:
+    description: Explore expandable UIA menu items and capture each open menu state
+    required: false
+    default: 'false'
+  menu-depth:
+    description: Maximum menu nesting depth, 1 through 10
+    required: false
+    default: '5'
+  menu-limit:
+    description: Maximum menu expansions per invocation, 1 through 100
+    required: false
+    default: '30'
+  capture-controls:
+    description: Capture visible individually addressable UIA controls as PNG images
+    required: false
+    default: 'false'
+  control-selectors:
+    description: Optional newline-separated exact WinApp selectors or AutomationIds; empty captures all visible controls
+    required: false
+    default: ''
+  control-limit:
+    description: Maximum control image attempts across all states; 0 means no limit (otherwise 1 through 5000)
+    required: false
+    default: '0'
+  setup-winapp:
+    description: Install pinned WinApp CLI; false uses an existing compatible winapp on PATH
+    required: false
+    default: 'true'
+
+outputs:
+  path:
+    description: Absolute path to the captured PNG
+    value: ${{ steps.capture.outputs.path }}
+  hwnd:
+    description: Captured or explicitly targeted window handle in decimal, empty when targeting only a PID
+    value: ${{ steps.capture.outputs.hwnd }}
+
+  tree-path:
+    description: Absolute consolidated JSON evidence path (tree, menus and control records), or empty
+    value: ${{ steps.capture.outputs.tree-path }}
+  menus-path:
+    description: Absolute directory of menu evidence, or empty
+    value: ${{ steps.capture.outputs.menus-path }}
+  controls-path:
+    description: Absolute directory of individual control PNGs, or empty
+    value: ${{ steps.capture.outputs.controls-path }}
+
+runs:
+  using: composite
+  steps:
+    - name: Validate Windows runner and inputs
+      shell: pwsh
+      env:
+        SETUP_WINAPP: ${{ inputs.setup-winapp }}
+      run: |
+        if ($env:RUNNER_OS -ne 'Windows') { throw 'Foreground screenshot requires Windows' }
+        if ($env:SETUP_WINAPP -cnotin @('true', 'false')) { throw 'setup-winapp must be true or false' }
+    - name: Set up Microsoft WinApp CLI
+      if: inputs.setup-winapp == 'true'
+      uses: microsoft/setup-WinAppCli@9288bd0729bd3f71e2ed1b9eb247dc91470b824e # v0.3.0
+      with:
+        version: v0.8.0
+    - name: Capture current foreground window
+      id: capture
+      shell: pwsh
+      env:
+        CAPTURE_OUTPUT: ${{ inputs.output }}
+        EXPECTED_TITLE: ${{ inputs.expected-title }}
+        CAPTURE_MODE: ${{ inputs.capture-mode }}
+        TARGET_HWND: ${{ inputs.window-hwnd }}
+        TARGET_PID: ${{ inputs.app-pid }}
+        CAPTURE_TREE: ${{ inputs.capture-tree }}
+        TREE_DEPTH: ${{ inputs.tree-depth }}
+        CAPTURE_MENUS: ${{ inputs.capture-menus }}
+        MENU_DEPTH: ${{ inputs.menu-depth }}
+        MENU_LIMIT: ${{ inputs.menu-limit }}
+        CAPTURE_CONTROLS: ${{ inputs.capture-controls }}
+        CONTROL_SELECTORS: ${{ inputs.control-selectors }}
+        CONTROL_LIMIT: ${{ inputs.control-limit }}
+      run: |
+        & (Join-Path $env:GITHUB_ACTION_PATH 'capture.ps1')
