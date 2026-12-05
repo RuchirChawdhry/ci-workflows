@@ -31,6 +31,7 @@ Python workflows intentionally use **uv** throughout. This is an opinionated too
 | JavaScript / TypeScript | [Node.js CI](docs/node-ci.md), Electron, Svelte, npm/pnpm/Yarn, builds |
 | Chromium releases | [Validated GitHub releases](docs/chromium-release.md), Copier archives, extension ZIPs and performance reports |
 | PowerShell | PSScriptAnalyzer, Pester, syntax validation |
+| CI infrastructure | [Selective CI, Node setup, caching, evidence, yq and release publishing](docs/central-ci-foundation.md) |
 | Go Task | [Pinned Task setup](actions/setup-task/README.md), Ubuntu and Windows runners |
 | GUI capture | [Foreground Windows screenshots](actions/capture-screenshot/README.md) with Microsoft WinApp CLI |
 | Packaging | Scoop, build artifacts, GitHub Releases |

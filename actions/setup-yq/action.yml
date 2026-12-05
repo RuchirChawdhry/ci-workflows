@@ -1,0 +1,62 @@
+name: Set up portable yq
+description: Install the exact native yq binary with SHA-256 verification on Linux or Windows.
+inputs:
+  version:
+    description: Exact stable version; custom versions require the platform binary SHA-256
+    required: false
+    default: '4.54.3'
+  sha256:
+    description: Optional expected digest; required when version differs from the pinned default
+    required: false
+    default: ''
+outputs:
+  version:
+    description: Normalized installed version
+    value: ${{ steps.install.outputs.version }}
+runs:
+  using: composite
+  steps:
+    - name: Install verified yq binary
+      id: install
+      shell: bash
+      env:
+        YQ_VERSION: ${{ inputs.version }}
+        YQ_SHA256: ${{ inputs.sha256 }}
+      run: |
+        set -euo pipefail
+        version="${YQ_VERSION#v}"
+        [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Expected exact stable yq version' >&2; exit 1; }
+        case "$RUNNER_OS/$RUNNER_ARCH" in
+          Linux/X64) asset=yq_linux_amd64; exe=yq; pinned=129534601871538efe0ba4c5e62a34fb1d5f469bcb975c4fddeb467d82974973 ;;
+          Linux/ARM64) asset=yq_linux_arm64; exe=yq; pinned=89f69310b61b68d1245065a1241d1fc843f7a36cd6103ffd77ad987613bd1b67 ;;
+          Windows/X64) asset=yq_windows_amd64.exe; exe=yq.exe; pinned=066ea0a09a282e47588ec1e1867280ff5ede458f7183617a2d99012e4e34f18a ;;
+          Windows/ARM64) asset=yq_windows_arm64.exe; exe=yq.exe; pinned=a0c37ad85f4dafdabeaaf46127e408356fd480b7096e3a41e5dede2f3e46080d ;;
+          *) echo 'Unsupported OS or architecture' >&2; exit 1 ;;
+        esac
+        expected="$YQ_SHA256"
+        if [[ "$version" == 4.54.3 ]]; then
+          if [[ -n "$expected" && "${expected,,}" != "$pinned" ]]; then echo 'Digest conflicts with pinned release' >&2; exit 1; fi
+          expected="$pinned"
+        fi
+        [[ "$expected" =~ ^[a-fA-F0-9]{64}$ ]] || { echo 'Custom version requires sha256' >&2; exit 1; }
+        dir="$RUNNER_TEMP/central-yq/$version"
+        mkdir -p "$dir"
+        tmp="$(mktemp -d "$dir/download.XXXXXXXX")"
+        trap 'rm -rf "$tmp"' EXIT
+        curl --fail --silent --show-error --location --retry 3 --connect-timeout 15 --max-time 120 "https://github.com/mikefarah/yq/releases/download/v$version/$asset" -o "$tmp/$exe"
+        printf '%s  %s\n' "${expected,,}" "$tmp/$exe" | sha256sum --check
+        install -m 0755 "$tmp/$exe" "$dir/$exe"
+        actual="$("$dir/$exe" --version)"
+        escaped="${version//./\\.}"
+        [[ "$actual" =~ (^|[[:space:]])v?${escaped}($|[[:space:]]) ]]
+        if [[ "$RUNNER_OS" == Windows ]]; then cygpath -w "$dir" >> "$GITHUB_PATH"; else printf '%s\n' "$dir" >> "$GITHUB_PATH"; fi
+        printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+    - name: Verify yq on PATH
+      shell: bash
+      env:
+        YQ_VERSION: ${{ steps.install.outputs.version }}
+      run: |
+        set -euo pipefail
+        actual="$(yq --version)"
+        escaped="${YQ_VERSION//./\\.}"
+        [[ "$actual" =~ (^|[[:space:]])v?${escaped}($|[[:space:]]) ]]

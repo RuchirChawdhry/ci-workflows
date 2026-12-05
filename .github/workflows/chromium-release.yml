@@ -48,17 +48,17 @@ jobs:
           python -m pip install copier==9.14.1
           python -m unittest discover -s tests
           copier copy --defaults --vcs-ref=HEAD . "$RUNNER_TEMP/generated"
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      - name: Set up Node.js and pnpm
+        uses: $/actions/setup-node
         with:
           node-version: '22'
-          package-manager-cache: false
+          project-path: ${{ inputs.kind == 'template' && format('{0}/generated', runner.temp) || '.' }}
+          package-manager: pnpm
       - name: Validate, benchmark and package
         env:
           KIND: ${{ inputs.kind }}
         run: |
           set -euo pipefail
-          if ! command -v corepack >/dev/null; then npm install --global corepack@0.34.5; fi
-          corepack enable
           if [[ "$KIND" == template ]]; then cd "$RUNNER_TEMP/generated"; fi
           pnpm install --frozen-lockfile
           pnpm check
@@ -92,15 +92,16 @@ jobs:
             cat SHA256SUMS.txt
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload release assets
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: $/actions/upload-evidence
         with:
           name: chromium-release
           path: ${{ runner.temp }}/release/
           if-no-files-found: error
           retention-days: 14
+          compression-level: '0'
       - name: Upload diagnostics
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: $/actions/upload-evidence
         with:
           name: release-diagnostics
           path: |
@@ -133,18 +134,14 @@ jobs:
             test "$GITHUB_REF" = "refs/tags/$TAG"
           fi
           gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name chromium-release --dir release
-          cd release
-          sha256sum --check SHA256SUMS.txt
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release $TAG already exists; refusing to overwrite it." >&2
-            exit 1
-          fi
-          if [[ "$KIND" == template ]]; then
-            if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then
-              echo "Tag $TAG already exists; choose a new version." >&2
-              exit 1
-            fi
-            gh release create "$TAG" ./*.zip ./*.json SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes
-          else
-            gh release create "$TAG" ./*.zip ./*.json SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
-          fi
+      - name: Create validated release
+        uses: $/actions/publish-release
+        with:
+          tag: ${{ needs.build.outputs.tag }}
+          asset-directory: release
+          files: |
+            *.zip
+            *.json
+          tag-mode: ${{ inputs.kind == 'template' && 'new' || 'existing' }}
+          checksum: verify
+          generate-notes: 'true'

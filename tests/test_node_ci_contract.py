@@ -26,15 +26,17 @@ def test_node_workflow_is_reusable_and_read_only():
     steps = job["steps"]
     assert steps[0]["uses"].startswith("actions/checkout@")
     assert steps[0]["with"]["persist-credentials"] == "false"
-    assert steps[1]["uses"].startswith("actions/setup-node@")
+    assert steps[1]["uses"] == "$/actions/setup-node"
 
 
 def test_manager_detection_and_frozen_installs():
     steps = load(".github/workflows/node-ci.yml")["jobs"]["quality"]["steps"]
     manager = next(s for s in steps if s.get("id") == "manager")
+    assert manager["uses"] == "$/actions/setup-node"
+    resolver = (ROOT / "actions/setup-node/resolve.mjs").read_text()
     for token in ("package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml",
                   "yarn.lock", "packageManager", "Exactly one"):
-        assert token in manager["run"]
+        assert token in resolver
     install = next(s for s in steps if s["name"] == "Install dependencies from lockfile")
     for token in ("npm ci", "corepack pnpm install --frozen-lockfile",
                   "corepack yarn install --frozen-lockfile",
@@ -71,7 +73,7 @@ def test_optional_artifact_strict_and_exposed_as_output():
 
 def test_smoke_runs_real_caller_jobs_on_linux_and_windows():
     smoke = load(".github/workflows/node-ci-smoke.yml")
-    assert "pull_request" in smoke["on"]
+    assert "workflow_call" in smoke["on"] and "workflow_dispatch" in smoke["on"]
     assert smoke["permissions"] == {"contents": "read"}
     assert len(smoke["jobs"]) == 2
     for job in smoke["jobs"].values():

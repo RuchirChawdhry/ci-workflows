@@ -1,0 +1,83 @@
+name: Publish verified release
+description: Verify release assets and create a new GitHub Release without updating an existing one.
+inputs:
+  tag:
+    description: Exact release tag
+    required: true
+  asset-directory:
+    description: Directory containing release assets
+    required: true
+  files:
+    description: Newline-separated basename globs, each must match a regular file
+    required: true
+  target:
+    description: Exact commit SHA for new tags; defaults to workflow SHA
+    required: false
+    default: ''
+  tag-mode:
+    description: new or existing; existing requires a tag already pointing at target
+    required: false
+    default: new
+  checksum:
+    description: verify, generate, or none; verify/generate include SHA256SUMS.txt
+    required: false
+    default: verify
+  title:
+    description: Optional release title
+    required: false
+    default: ''
+  notes:
+    description: Optional release notes text
+    required: false
+    default: ''
+  notes-file:
+    description: Optional path to release notes file
+    required: false
+    default: ''
+  generate-notes:
+    description: Generate GitHub release notes
+    required: false
+    default: 'true'
+  draft:
+    description: Create a draft release
+    required: false
+    default: 'false'
+  prerelease:
+    description: Mark as prerelease
+    required: false
+    default: 'false'
+  latest:
+    description: auto, true, or false
+    required: false
+    default: auto
+  dry-run:
+    description: Validate assets without creating tags or releases
+    required: false
+    default: 'false'
+outputs:
+  url:
+    description: Created release URL, empty on dry run
+    value: ${{ steps.release.outputs.url }}
+runs:
+  using: composite
+  steps:
+    - name: Verify and publish assets
+      id: release
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        RELEASE_TAG: ${{ inputs.tag }}
+        ASSET_DIR: ${{ inputs.asset-directory }}
+        FILE_PATTERNS: ${{ inputs.files }}
+        TARGET_SHA: ${{ inputs.target || github.sha }}
+        TAG_MODE: ${{ inputs.tag-mode }}
+        CHECKSUM: ${{ inputs.checksum }}
+        TITLE: ${{ inputs.title }}
+        NOTES: ${{ inputs.notes }}
+        NOTES_FILE: ${{ inputs.notes-file }}
+        GENERATE_NOTES: ${{ inputs.generate-notes }}
+        DRAFT: ${{ inputs.draft }}
+        PRERELEASE: ${{ inputs.prerelease }}
+        LATEST: ${{ inputs.latest }}
+        DRY_RUN: ${{ inputs.dry-run }}
+      run: bash "$GITHUB_ACTION_PATH/publish.sh"

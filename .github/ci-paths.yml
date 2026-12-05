@@ -1,0 +1,32 @@
+# Shared routing: changes here or to the router trigger all suites.
+shared:
+  - '.github/ci-paths.yml'
+  - '.github/workflows/selective-ci.yml'
+  - 'actions/detect-changes/**'
+  - 'tests/conftest.py'
+  - 'tests/test_central_ci_foundation.py'
+node:
+  - 'actions/setup-node/**'
+  - 'actions/upload-evidence/**'
+  - '.github/workflows/node-ci*.yml'
+  - 'tests/test_node_ci_contract.py'
+  - 'tests/fixtures/node-app/**'
+  - 'docs/node-ci.md'
+task:
+  - 'actions/setup-task/**'
+  - '.github/workflows/setup-task-smoke.yml'
+  - 'tests/test_setup_task_contract.py'
+release:
+  - 'actions/publish-release/**'
+  - 'actions/upload-evidence/**'
+  - '.github/workflows/weekly-release*.yml'
+  - '.github/workflows/chromium-release.yml'
+  - 'scripts/weekly_release.py'
+  - 'tests/test_weekly_release_contract.py'
+foundation:
+  - 'actions/setup-yq/**'
+  - 'actions/setup-node/**'
+  - 'actions/upload-evidence/**'
+  - 'actions/publish-release/**'
+  - '.github/workflows/central-foundation-smoke.yml'
+  - 'docs/central-ci-foundation.md'

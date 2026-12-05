@@ -1,0 +1,85 @@
+name: Central Node setup
+description: Set up Node and lockfile-selected package manager; optionally cache dependency downloads.
+inputs:
+  node-version:
+    description: Node version or range
+    required: false
+    default: '24'
+  node-version-file:
+    description: Optional version file relative to caller workspace
+    required: false
+    default: ''
+  project-path:
+    description: Project directory containing package.json and exactly one lockfile
+    required: false
+    default: '.'
+  package-manager:
+    description: auto, npm, pnpm, or yarn
+    required: false
+    default: auto
+  cache:
+    description: Cache package download stores, not installed node_modules
+    required: false
+    default: 'true'
+outputs:
+  manager:
+    description: Selected package manager
+    value: ${{ steps.manager.outputs.manager }}
+  node-version:
+    description: Installed Node version
+    value: ${{ steps.manager.outputs.node-version }}
+  cache-hit:
+    description: Whether the exact dependency cache was restored
+    value: ${{ steps.cache.outputs.cache-hit }}
+runs:
+  using: composite
+  steps:
+    - name: Install Node
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: ${{ inputs.node-version-file == '' && inputs.node-version || '' }}
+        node-version-file: ${{ inputs.node-version-file }}
+        package-manager-cache: false
+    - name: Resolve lockfile and set up package manager
+      id: manager
+      shell: bash
+      working-directory: ${{ inputs.project-path }}
+      env:
+        REQUESTED_MANAGER: ${{ inputs.package-manager }}
+        CACHE_ENABLED: ${{ inputs.cache }}
+      run: |
+        set -euo pipefail
+        [[ "$CACHE_ENABLED" == true || "$CACHE_ENABLED" == false ]]
+        manager="$(node "$GITHUB_ACTION_PATH/resolve.mjs")"
+        if [[ "$manager" != npm ]]; then
+          if ! command -v corepack >/dev/null 2>&1; then
+            npm install --global corepack@0.34.5
+          fi
+          corepack enable "$manager"
+        fi
+        if [[ "$manager" == npm ]]; then
+          manager_version="$(npm --version)"
+          store="$(npm config get cache)"
+        elif [[ "$manager" == pnpm ]]; then
+          manager_version="$(corepack pnpm --version)"
+          store="$(corepack pnpm store path --silent)"
+        else
+          manager_version="$(corepack yarn --version)"
+          if [[ "$manager_version" == 1.* ]]; then
+            store="$(corepack yarn cache dir)"
+          else
+            store="$(corepack yarn config get cacheFolder)"
+          fi
+        fi
+        store="${store//$'\r'/}"
+        manager_version="${manager_version//$'\r'/}"
+        [[ "$manager_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.+-]+)?$ ]]
+        [[ -n "$store" && "$store" != *$'\n'* ]]
+        printf 'manager-version=%s\ncache-path=%s\nnode-version=%s\n' "$manager_version" "$store" "$(node -p process.version)" >> "$GITHUB_OUTPUT"
+    - name: Cache dependency downloads
+      id: cache
+      if: inputs.cache == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.manager.outputs.cache-path }}
+        key: central-node-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.manager.outputs.node-version }}-${{ steps.manager.outputs.manager }}-${{ steps.manager.outputs.manager-version }}-${{ steps.manager.outputs.lock-digest }}

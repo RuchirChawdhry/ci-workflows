@@ -84,58 +84,14 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - name: Set up Node.js and package manager
+        id: manager
+        uses: $/actions/setup-node
         with:
           node-version: ${{ inputs.node-version }}
-          package-manager-cache: false
-
-      - name: Resolve package manager and lockfile
-        id: manager
-        env:
-          REQUESTED_MANAGER: ${{ inputs.package-manager }}
-        run: |
-          set -euo pipefail
-          test -f package.json || { echo 'package.json is required in project-path' >&2; exit 1; }
-          managers=()
-          if [[ -f package-lock.json || -f npm-shrinkwrap.json ]]; then managers+=(npm); fi
-          if [[ -f pnpm-lock.yaml ]]; then managers+=(pnpm); fi
-          if [[ -f yarn.lock ]]; then managers+=(yarn); fi
-          if (( ${#managers[@]} != 1 )); then
-            echo 'Exactly one package manager lockfile is required (npm, pnpm, or yarn).' >&2
-            exit 1
-          fi
-          detected="$managers"
-          case "$REQUESTED_MANAGER" in
-            auto) manager="$detected" ;;
-            npm|pnpm|yarn) manager="$REQUESTED_MANAGER" ;;
-            *) echo "Unsupported package manager: $REQUESTED_MANAGER" >&2; exit 1 ;;
-          esac
-          if [[ "$manager" != "$detected" ]]; then
-            echo "Requested $manager but lockfile belongs to $detected" >&2
-            exit 1
-          fi
-          declared="$(node -p "require('./package.json').packageManager || ''")"
-          if [[ -n "$declared" && "$declared" != "$manager@"* ]]; then
-            echo "package.json packageManager ($declared) conflicts with $manager lockfile" >&2
-            exit 1
-          fi
-          if [[ "$manager" != npm && -z "$declared" ]]; then
-            echo 'pnpm/Yarn projects must pin packageManager in package.json' >&2
-            exit 1
-          fi
-          echo "manager=$manager" >> "$GITHUB_OUTPUT"
-
-      - name: Set up pinned package manager
-        if: steps.manager.outputs.manager != 'npm'
-        env:
-          PACKAGE_MANAGER: ${{ steps.manager.outputs.manager }}
-        run: |
-          set -euo pipefail
-          if ! command -v corepack >/dev/null 2>&1; then
-            npm install --global corepack@0.34.5
-          fi
-          corepack "$PACKAGE_MANAGER" --version
+          project-path: ${{ inputs.project-path }}
+          package-manager: ${{ inputs.package-manager }}
+          cache: 'true'
 
       - name: Install dependencies from lockfile
         env:
@@ -218,7 +174,7 @@ jobs:
       - name: Upload validated build artifact
         if: ${{ inputs.artifact-path != '' && inputs.build-command != '' }}
         id: upload
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: $/actions/upload-evidence
         with:
           name: ${{ inputs.artifact-name }}
           path: ${{ inputs.artifact-path }}
@@ -227,7 +183,7 @@ jobs:
 
       - name: Upload diagnostic artifacts
         if: ${{ always() && inputs.diagnostics-path != '' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: $/actions/upload-evidence
         with:
           name: ${{ inputs.diagnostics-name }}
           path: ${{ inputs.diagnostics-path }}
