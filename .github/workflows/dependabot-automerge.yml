@@ -1,0 +1,133 @@
+name: Dependabot auto-merge (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      repositories:
+        description: Comma-separated repository names belonging to owner
+        required: true
+        type: string
+      owner:
+        required: true
+        type: string
+      app-client-id:
+        required: true
+        type: string
+      dry-run:
+        type: boolean
+        default: true
+      agent-handoff:
+        description: Label failed required checks agent-ready (opt-in)
+        type: boolean
+        default: false
+    secrets:
+      app-private-key:
+        required: true
+
+permissions: {}
+
+jobs:
+  reconcile:
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    steps:
+      - uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1
+        id: token
+        with:
+          client-id: ${{ inputs.app-client-id }}
+          private-key: ${{ secrets.app-private-key }}
+          owner: ${{ inputs.owner }}
+          repositories: ${{ inputs.repositories }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-checks: read
+          permission-statuses: read
+          permission-issues: write
+          permission-actions: read
+      - name: Reconcile Dependabot PRs using native merge requirements
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          OWNER: ${{ inputs.owner }}
+          REPOSITORIES: ${{ inputs.repositories }}
+          DRY_RUN: ${{ inputs.dry-run }}
+          AGENT_HANDOFF: ${{ inputs.agent-handoff }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Never check out or execute PR code. Only inspect GitHub metadata.
+          current_head() {
+            gh api "repos/$repo/pulls/$number" --jq '.head.sha'
+          }
+
+          reconcile_pr() {
+            local checks rc=0 head number
+            number=$(jq -r .number <<< "$1")
+            head=$(jq -r .head.sha <<< "$1")
+            checks=$(gh pr checks "$number" --repo "$repo" --required --json name,state,bucket,workflow) || rc=$?
+            if ! jq -e 'type == "array"' <<< "$checks" >/dev/null; then
+              echo "$repo #$number: checks unavailable (exit $rc)"
+              return 0
+            fi
+            if [[ "$(current_head)" != "$head" ]]; then
+              echo "$repo #$number: head changed; retry next reconciliation"
+              return 0
+            fi
+            if jq -e 'any(.[]; .bucket == "fail")' <<< "$checks" >/dev/null; then
+              echo "$repo #$number: required CI failed"
+              jq -r '.[] | select(.bucket == "fail") | "  " + .name + ": " + .state' <<< "$checks"
+              if [[ "$AGENT_HANDOFF" == true && "$DRY_RUN" != true ]]; then
+                if ! gh api "repos/$repo/labels/agent-ready" >/dev/null 2>&1; then
+                  gh label create agent-ready --repo "$repo" --color D93F0B --description 'Agent investigation requested'
+                fi
+                gh pr edit "$number" --repo "$repo" --add-label agent-ready
+              fi
+              return 0
+            fi
+            # Require actual successful evidence for every enforced context.
+            # Missing, skipped, neutral, cancelled and pending checks do not qualify.
+            if [[ "$rc" != 0 ]] || ! jq -e --argjson required "$required" '
+              . as $checks | all($required[]; . as $name |
+                any($checks[]; .name == $name and .state == "SUCCESS"))
+            ' <<< "$checks" >/dev/null; then
+              echo "$repo #$number: waiting for all required checks"
+              return 0
+            fi
+            echo "$repo #$number: eligible for native auto-merge ($head)"
+            if [[ "$DRY_RUN" != true ]]; then
+              gh pr merge "$number" --repo "$repo" --auto --squash --match-head-commit "$head"
+            fi
+          }
+
+          reconcile_repo() {
+            local metadata branch encoded rules required prs repo="$OWNER/$1"
+            metadata=$(gh api "repos/$repo")
+            if ! jq -e '.archived == false and .disabled == false and .allow_auto_merge == true and .allow_squash_merge == true' <<< "$metadata" >/dev/null; then
+              echo "$repo: archived, disabled or native auto/squash merge not enabled; skip"
+              return 0
+            fi
+            branch=$(jq -r .default_branch <<< "$metadata")
+            encoded=$(jq -rn --arg value "$branch" '$value|@uri')
+            prs=$(gh api --paginate --slurp "repos/$repo/pulls?state=open&base=$encoded&per_page=100" |
+              jq --arg repo "$repo" '[.[][] | select(.user.login == "dependabot[bot]" and .draft == false and .head.repo.full_name == $repo)]')
+            if [[ "$(jq length <<< "$prs")" == 0 ]]; then
+              echo "$repo: no pending Dependabot PR"
+              return 0
+            fi
+            # Active rulesets are authoritative. Refuse unprotected or non-strict branches.
+            rules=$(gh api "repos/$repo/rules/branches/$encoded")
+            if ! jq -e 'any(.[]; .type == "required_status_checks" and .parameters.strict_required_status_checks_policy == true and (.parameters.required_status_checks | length) > 0)' <<< "$rules" >/dev/null; then
+              echo "::warning::$repo: configure an active strict required-status-check ruleset before auto-merge"
+              return 0
+            fi
+            required=$(jq '[.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context] | unique' <<< "$rules")
+            while IFS= read -r pr; do
+              reconcile_pr "$pr"
+            done < <(jq -c '.[]' <<< "$prs")
+          }
+
+          [[ "$OWNER" =~ ^[A-Za-z0-9-]+$ ]]
+          IFS=, read -ra repos <<< "$REPOSITORIES"
+          for name in "${repos[@]}"; do
+            [[ "$name" =~ ^[A-Za-z0-9_.-]+$ ]]
+            reconcile_repo "$name"
+          done

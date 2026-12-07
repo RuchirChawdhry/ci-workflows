@@ -1,0 +1,53 @@
+name: Dependabot maintenance
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Inspect only; no merge or agent label
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependabot-maintenance
+  cancel-in-progress: false
+
+jobs:
+  targets:
+    if: github.ref == 'refs/heads/main' && vars.DEPENDABOT_APP_CLIENT_ID != ''
+    runs-on: ubuntu-slim
+    timeout-minutes: 3
+    outputs:
+      repos: ${{ steps.targets.outputs.repos }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./actions/setup-yq
+      - name: Read explicit target repositories
+        id: targets
+        run: |
+          set -euo pipefail
+          names=$(yq -r 'keys | .[]' .github/dependabot-sync.yml)
+          test -n "$names"
+          if grep -Ev "^$GITHUB_REPOSITORY_OWNER/[A-Za-z0-9_.-]+$" <<< "$names"; then
+            exit 1
+          fi
+          echo "repos=$(cut -d/ -f2 <<< "$names" | paste -sd, -)" >> "$GITHUB_OUTPUT"
+
+  reconcile:
+    needs: targets
+    uses: ./.github/workflows/dependabot-automerge.yml
+    with:
+      repositories: ${{ needs.targets.outputs.repos }}
+      owner: ${{ github.repository_owner }}
+      app-client-id: ${{ vars.DEPENDABOT_APP_CLIENT_ID }}
+      dry-run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry-run }}
+      agent-handoff: ${{ vars.DEPENDABOT_AGENT_HANDOFF == 'true' }}
+    secrets:
+      app-private-key: ${{ secrets.DEPENDABOT_APP_PRIVATE_KEY }}
