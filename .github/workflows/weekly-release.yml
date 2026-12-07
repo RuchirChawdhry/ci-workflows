@@ -64,9 +64,13 @@ jobs:
 
       - name: Validate repository contract tests
         if: steps.decide.outputs.changed == 'true'
-        run: |
-          set -euo pipefail
-          uv run --no-project --python 3.14.7 --with pytest --with PyYAML pytest -q tests
+        run: >
+          uv run --no-project --python 3.14.7
+          --with-requirements scripts/markdown-requirements.txt
+          --with-requirements scripts/feed-requirements.txt
+          --with pytest
+          --with PyYAML
+          pytest -q tests
 
       - name: Build and verify snapshot archive
         if: steps.decide.outputs.changed == 'true'

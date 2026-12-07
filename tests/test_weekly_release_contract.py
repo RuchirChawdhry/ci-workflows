@@ -171,3 +171,23 @@ def test_smoke_workflow_only_builds_not_publishes():
     assert "sha256sum --check SHA256SUMS.txt" in script
     assert "gh release create" not in script
     assert any("actions/upload-artifact@" in step.get("uses", "") for step in steps)
+
+
+def test_release_and_ci_use_the_same_contract_test_command():
+    """Prevent release-only test dependency drift."""
+    workflows = ROOT / ".github/workflows"
+    release = yaml.load(
+        (workflows / "weekly-release.yml").read_text(), Loader=yaml.BaseLoader
+    )
+    ci = yaml.load(
+        (workflows / "self-test.yml").read_text(), Loader=yaml.BaseLoader
+    )
+    release_step = next(
+        step for step in release["jobs"]["release"]["steps"]
+        if step["name"] == "Validate repository contract tests"
+    )
+    ci_step = next(
+        step for step in ci["jobs"]["contracts"]["steps"]
+        if step["name"] == "Run contract tests"
+    )
+    assert release_step["run"].split() == ci_step["run"].split()
