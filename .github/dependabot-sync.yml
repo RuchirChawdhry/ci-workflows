@@ -1,0 +1,25 @@
+# Explicit opt-in inventory; paths refer to actual manifests in template repositories.
+RuchirChawdhry/copier-chrome-extension:
+  - source: dependabot/actions.yml
+    dest: .github/dependabot.yml
+RuchirChawdhry/copier-vscode-extension:
+  - source: dependabot/website-python.yml
+    dest: .github/dependabot.yml
+RuchirChawdhry/copier-kotlin-android:
+  - source: dependabot/actions.yml
+    dest: .github/dependabot.yml
+RuchirChawdhry/copier-fastapi-svelte:
+  - source: dependabot/actions.yml
+    dest: .github/dependabot.yml
+RuchirChawdhry/copier-electron-svelte:
+  - source: dependabot/actions.yml
+    dest: .github/dependabot.yml
+RuchirChawdhry/copier-npm-module:
+  - source: dependabot/website-python.yml
+    dest: .github/dependabot.yml
+RuchirChawdhry/copier-python-cli:
+  - source: dependabot/actions.yml
+    dest: .github/dependabot.yml
+RuchirChawdhry/copier-fastapi-webservice:
+  - source: dependabot/actions.yml
+    dest: .github/dependabot.yml
