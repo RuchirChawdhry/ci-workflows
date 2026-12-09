@@ -52,6 +52,8 @@ jobs:
         include: ${{ fromJSON(inputs.matrix-json) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: latest-known
@@ -72,7 +74,7 @@ jobs:
           EXPECTED_PYTEST: ${{ matrix.pytest }}
           EXPECTED_PYTHON: ${{ matrix.python }}
         run: |
-          uv run --no-sync python -c 'import os, sys, pytest; assert pytest.__version__.split(".")[0] == os.environ["EXPECTED_PYTEST"]; assert ".".join(map(str, sys.version_info[:2])) == os.environ["EXPECTED_PYTHON"]'
+          uv run --no-sync python -c 'import os, sys, pytest; assert pytest.__version__.split(".")[0] == os.environ["EXPECTED_PYTEST"]; assert ".".join(map(str, sys.version_info[:len(os.environ["EXPECTED_PYTHON"].split("."))])) == os.environ["EXPECTED_PYTHON"]'
       - name: Test
         env:
           TEST_COMMAND: ${{ inputs.test-command }}

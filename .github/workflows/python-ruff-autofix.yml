@@ -55,7 +55,10 @@ jobs:
       - name: Sync quality environment
         env:
           QUALITY_GROUP: ${{ inputs.dev-group }}
-        run: uv sync --group "$QUALITY_GROUP"
+        run: |
+          set -euo pipefail
+          [[ "$QUALITY_GROUP" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]]
+          uv sync --group "$QUALITY_GROUP"
       - name: Apply Ruff fixes and formatting
         id: fix
         shell: bash
@@ -154,6 +157,6 @@ jobs:
       - name: Shared Python quality checks
         uses: $/actions/python-checks
         with:
-          python-version: '3.13'
+          python-version: ${{ inputs.python-version }}
           dev-group: ${{ inputs.dev-group }}
           test-command: ''
