@@ -1,0 +1,119 @@
+name: Python pytest
+
+on:
+  workflow_call:
+    inputs:
+      python-version:
+        description: Python version for the single test job
+        type: string
+        default: "3.13"
+      pytest-major:
+        description: Required pytest major version
+        type: string
+        default: "9"
+      use-pytest-group:
+        description: Select the pytest-N uv dependency group for each matrix entry
+        type: boolean
+        default: false
+      pytest-spec:
+        description: Optional PEP 440 version constraint in addition to the required major
+        type: string
+        default: ''
+      test-extra:
+        description: Project optional dependency extra for testing
+        type: string
+        default: "test"
+      test-command:
+        description: Trusted test command in the synced environment
+        type: string
+        default: "pytest -q"
+      cli-command:
+        description: Optional installed CLI to check with --help
+        type: string
+        default: ""
+      smoke-command:
+        description: Optional trusted smoke command
+        type: string
+        default: ""
+      overhead-command:
+        description: Optional trusted overhead benchmark command
+        type: string
+        default: ""
+      overhead-python:
+        description: Python version for overhead measurements
+        type: string
+        default: "3.13"
+      overhead-summary:
+        description: Markdown summary path
+        type: string
+        default: "benchmarks/results/overhead/overhead.md"
+      overhead-path:
+        description: Artifact paths for benchmark evidence
+        type: string
+        default: "benchmarks/results/overhead/"
+
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-slim
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: latest-known
+          require-checksums: true
+          python-version: ${{ inputs.python-version }}
+      - name: Sync test environment
+        env:
+          PYTHON_VERSION: ${{ inputs.python-version }}
+          PYTEST_MAJOR: ${{ inputs.pytest-major }}
+          TEST_EXTRA: ${{ inputs.test-extra }}
+          USE_PYTEST_GROUP: ${{ inputs.use-pytest-group }}
+        run: |
+          set -euo pipefail
+          [[ "$PYTEST_MAJOR" =~ ^[0-9]+$ ]]
+          [[ "$TEST_EXTRA" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]]
+          sync_args=(--python "$PYTHON_VERSION" --extra "$TEST_EXTRA")
+          if [[ "$USE_PYTEST_GROUP" == true ]]; then sync_args+=(--group "pytest-$PYTEST_MAJOR"); fi
+          uv sync "${sync_args[@]}"
+      - name: Verify Python and pytest versions
+        env:
+          EXPECTED_PYTEST: ${{ inputs.pytest-major }}
+          EXPECTED_PYTHON: ${{ inputs.python-version }}
+          PYTEST_SPEC: ${{ inputs.pytest-spec }}
+        run: |
+          uv run --no-sync python -c 'import os, sys, pytest; from packaging.specifiers import SpecifierSet; assert not os.environ["PYTEST_SPEC"] or SpecifierSet(os.environ["PYTEST_SPEC"]).contains(pytest.__version__); assert pytest.__version__.split(".")[0] == os.environ["EXPECTED_PYTEST"]; assert ".".join(map(str, sys.version_info[:len(os.environ["EXPECTED_PYTHON"].split("."))])) == os.environ["EXPECTED_PYTHON"]'
+      - name: Test
+        env:
+          TEST_COMMAND: ${{ inputs.test-command }}
+        run: uv run --no-sync bash -e -o pipefail -c "$TEST_COMMAND"
+      - name: CLI help
+        if: inputs.cli-command != ''
+        env:
+          CLI_COMMAND: ${{ inputs.cli-command }}
+        run: uv run --no-sync "$CLI_COMMAND" --help
+      - name: Reporter smoke
+        if: inputs.smoke-command != ''
+        env:
+          SMOKE_COMMAND: ${{ inputs.smoke-command }}
+        run: uv run --no-sync bash -e -o pipefail -c "$SMOKE_COMMAND"
+
+      - name: Benchmark overhead
+        if: inputs.overhead-command != '' && inputs.python-version == inputs.overhead-python
+        env:
+          OVERHEAD_COMMAND: ${{ inputs.overhead-command }}
+        run: uv run --no-sync bash -e -o pipefail -c "$OVERHEAD_COMMAND"
+      - name: Publish benchmark summary
+        if: inputs.overhead-command != '' && inputs.python-version == inputs.overhead-python
+        env:
+          SUMMARY_PATH: ${{ inputs.overhead-summary }}
+        run: cat -- "$SUMMARY_PATH" >> "$GITHUB_STEP_SUMMARY"
+      - uses: $/actions/upload-evidence
+        if: inputs.overhead-command != '' && inputs.python-version == inputs.overhead-python
+        with:
+          name: overhead-pytest-${{ inputs.pytest-major }}
+          path: ${{ inputs.overhead-path }}
