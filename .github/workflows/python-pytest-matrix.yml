@@ -7,6 +7,14 @@ on:
         description: JSON array of Python and pytest major pairs
         type: string
         default: "[{\"python\":\"3.10\",\"pytest\":\"8\"},{\"python\":\"3.13\",\"pytest\":\"8\"},{\"python\":\"3.13\",\"pytest\":\"9\"}]"
+      use-pytest-group:
+        description: Select the pytest-N uv dependency group for each matrix entry
+        type: boolean
+        default: true
+      pytest-spec:
+        description: Optional PEP 440 version constraint in addition to the matrix major
+        type: string
+        default: ''
       test-extra:
         description: Project optional dependency extra for testing
         type: string
@@ -64,17 +72,21 @@ jobs:
           PYTHON_VERSION: ${{ matrix.python }}
           PYTEST_MAJOR: ${{ matrix.pytest }}
           TEST_EXTRA: ${{ inputs.test-extra }}
+          USE_PYTEST_GROUP: ${{ inputs.use-pytest-group }}
         run: |
           set -euo pipefail
           [[ "$PYTEST_MAJOR" =~ ^[0-9]+$ ]]
           [[ "$TEST_EXTRA" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]]
-          uv sync --python "$PYTHON_VERSION" --extra "$TEST_EXTRA" --group "pytest-$PYTEST_MAJOR"
+          sync_args=(--python "$PYTHON_VERSION" --extra "$TEST_EXTRA")
+          if [[ "$USE_PYTEST_GROUP" == true ]]; then sync_args+=(--group "pytest-$PYTEST_MAJOR"); fi
+          uv sync "${sync_args[@]}"
       - name: Verify compatibility matrix
         env:
           EXPECTED_PYTEST: ${{ matrix.pytest }}
           EXPECTED_PYTHON: ${{ matrix.python }}
+          PYTEST_SPEC: ${{ inputs.pytest-spec }}
         run: |
-          uv run --no-sync python -c 'import os, sys, pytest; assert pytest.__version__.split(".")[0] == os.environ["EXPECTED_PYTEST"]; assert ".".join(map(str, sys.version_info[:len(os.environ["EXPECTED_PYTHON"].split("."))])) == os.environ["EXPECTED_PYTHON"]'
+          uv run --no-sync python -c 'import os, sys, pytest; from packaging.specifiers import SpecifierSet; assert not os.environ["PYTEST_SPEC"] or SpecifierSet(os.environ["PYTEST_SPEC"]).contains(pytest.__version__); assert pytest.__version__.split(".")[0] == os.environ["EXPECTED_PYTEST"]; assert ".".join(map(str, sys.version_info[:len(os.environ["EXPECTED_PYTHON"].split("."))])) == os.environ["EXPECTED_PYTHON"]'
       - name: Test
         env:
           TEST_COMMAND: ${{ inputs.test-command }}

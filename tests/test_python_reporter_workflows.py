@@ -25,7 +25,11 @@ def test_matrix_uses_uv_groups_and_preserves_benchmarks():
     assert job["strategy"]["fail-fast"] == "false"
     assert job["strategy"]["matrix"]["include"] == "${{ fromJSON(inputs.matrix-json) }}"
     commands = "\n".join(s.get("run", "") for s in job["steps"])
-    assert 'uv sync --python "$PYTHON_VERSION" --extra "$TEST_EXTRA" --group "pytest-$PYTEST_MAJOR"' in commands
+    assert 'sync_args=(--python "$PYTHON_VERSION" --extra "$TEST_EXTRA")' in commands
+    assert 'sync_args+=(--group "pytest-$PYTEST_MAJOR")' in commands
+    assert 'uv sync "${sync_args[@]}"' in commands
+    assert inputs["use-pytest-group"]["default"] == "true"
+    assert "SpecifierSet" in commands
     assert "uv pip" not in commands
     assert "EXPECTED_PYTEST" in commands and "EXPECTED_PYTHON" in commands
     assert any(s.get("uses") == "$/actions/upload-evidence" for s in job["steps"])
