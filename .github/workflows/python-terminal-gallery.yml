@@ -1,0 +1,131 @@
+name: Python terminal gallery
+
+on:
+  workflow_call:
+    inputs:
+      reporters-json:
+        description: JSON array of reporter identifiers
+        type: string
+        required: true
+      python-version:
+        description: Python version
+        type: string
+        default: "3.13"
+      runner-script:
+        description: Consumer benchmark runner
+        type: string
+        default: "benchmarks/run.py"
+      capture-script:
+        description: Consumer terminal capture script
+        type: string
+        default: "benchmarks/capture_terminal.py"
+      gallery-script:
+        description: Consumer gallery assembly script
+        type: string
+        default: "benchmarks/gallery.py"
+      publish:
+        description: Publish generated gallery to consumer default branch
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-slim
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        reporter: ${{ fromJSON(inputs.reporters-json) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: latest-known
+          require-checksums: true
+          python-version: ${{ inputs.python-version }}
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends xterm xvfb xauth xdotool imagemagick fonts-dejavu-core
+      - name: Run reporter scenarios
+        env:
+          PYTHON_VERSION: ${{ inputs.python-version }}
+          RUNNER_SCRIPT: ${{ inputs.runner-script }}
+          REPORTER: ${{ matrix.reporter }}
+        run: uv run --no-project --python "$PYTHON_VERSION" python "$RUNNER_SCRIPT" --reporter "$REPORTER" --scenario success --scenario failure --color yes
+      - name: Capture native terminal
+        env:
+          PYTHON_VERSION: ${{ inputs.python-version }}
+          CAPTURE_SCRIPT: ${{ inputs.capture-script }}
+        run: xvfb-run -a -s '-screen 0 1920x2400x24' uv run --no-project --python "$PYTHON_VERSION" python "$CAPTURE_SCRIPT" --results benchmarks/results --out captures
+      - uses: $/actions/upload-evidence
+        if: always()
+        with:
+          if-no-files-found: warn
+          compression-level: '0'
+          name: terminal-${{ matrix.reporter }}
+          path: |
+            captures/
+            benchmarks/results/${{ matrix.reporter }}/
+            benchmarks/results/summary.json
+  assemble:
+    needs: capture
+    runs-on: ubuntu-slim
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: latest-known
+          require-checksums: true
+          python-version: ${{ inputs.python-version }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: terminal-*
+          path: downloaded
+      - name: Assemble and validate gallery
+        shell: bash
+        env:
+          PYTHON_VERSION: ${{ inputs.python-version }}
+          GALLERY_SCRIPT: ${{ inputs.gallery-script }}
+        run: |
+          mkdir -p gallery
+          for folder in downloaded/terminal-*/captures/*; do
+            test -d "$folder"
+            cp -r "$folder" gallery/
+          done
+          uv run --no-project --python "$PYTHON_VERSION" python "$GALLERY_SCRIPT" --out gallery --run-url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+      - uses: $/actions/upload-evidence
+        with:
+          name: terminal-gallery
+          compression-level: '0'
+          path: gallery/
+          if-no-files-found: error
+  publish:
+    needs: assemble
+    runs-on: ubuntu-slim
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    if: inputs.publish && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - name: Remove superseded capture pages
+        run: |
+          mkdir -p screenshots/baseline
+          find screenshots/baseline -type f -name '*.png' -delete
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: terminal-gallery
+          path: screenshots/baseline
+      - name: Publish captures and matching README
+        shell: bash
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add screenshots/baseline
+          if ! git diff --cached --quiet; then
+            git commit -m "docs: refresh native report terminal gallery"
+            git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
+          fi

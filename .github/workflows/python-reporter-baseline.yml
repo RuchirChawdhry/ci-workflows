@@ -1,0 +1,49 @@
+name: Python reporter baseline
+
+on:
+  workflow_call:
+    inputs:
+      reporters-json:
+        description: JSON array of reporter identifiers
+        type: string
+        required: true
+      python-version:
+        description: Python version
+        type: string
+        default: "3.13"
+      runner-script:
+        description: Consumer benchmark runner with --reporter interface
+        type: string
+        default: "benchmarks/run.py"
+
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-slim
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        reporter: ${{ fromJSON(inputs.reporters-json) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: latest-known
+          require-checksums: true
+          python-version: ${{ inputs.python-version }}
+      - name: Run reporter baseline
+        env:
+          PYTHON_VERSION: ${{ inputs.python-version }}
+          RUNNER_SCRIPT: ${{ inputs.runner-script }}
+          REPORTER: ${{ matrix.reporter }}
+        run: uv run --no-project --python "$PYTHON_VERSION" python "$RUNNER_SCRIPT" --reporter "$REPORTER"
+      - uses: $/actions/upload-evidence
+        if: always()
+        with:
+          if-no-files-found: warn
+          name: baseline-${{ matrix.reporter }}
+          path: |
+            benchmarks/results/${{ matrix.reporter }}/
+            benchmarks/results/summary.json
