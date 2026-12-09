@@ -30,7 +30,9 @@ jobs:
 
 Change the caller's branch filter if your default branch is not main. Pin the reusable workflow to a reviewed SHA or release tag if necessary.
 
-The workflow publishes only on pushes or manual runs targeting the calling repository's default branch. It checks out the caller, not this central repository. It serializes wiki publication jobs per repository.
+The workflow publishes only on pushes or manual runs targeting the calling repository's default branch. It checks out the caller, not this central repository. It serializes wiki publication jobs per repository and runs on `ubuntu-slim`.
+
+For an existing wiki whose Home page is not managed in source, pass `with: {allow_partial: true}` to the reusable job. This permits publishing selected nonempty sets of Markdown files without requiring `wiki/Home.md`. Existing unmatched pages are preserved; the native Wiki must still be initialized.
 
 ## Credentials
 

@@ -27,6 +27,9 @@ def test_workflow_contract():
     assert "github.event.repository.default_branch" in job["if"]
     assert "github.event_name == 'push'" in job["if"]
     assert "github.event_name == 'workflow_dispatch'" in job["if"]
+    assert job["runs-on"] == "ubuntu-slim"
+    assert workflow["on"]["workflow_call"]["inputs"]["allow_partial"]["default"] == "false"
+    assert job["steps"][1]["env"]["ALLOW_PARTIAL"] == "${{ inputs.allow_partial }}"
     assert job["concurrency"] == {"group": "publish-wiki", "cancel-in-progress": "false"}
     assert job["steps"][0]["with"]["persist-credentials"] == "false"
     assert job["steps"][1]["env"]["WIKI_TOKEN"] == "${{ secrets.WIKI_TOKEN || github.token }}"
@@ -55,11 +58,11 @@ def publisher(tmp_path):
                GITHUB_STEP_SUMMARY=str(summary), GIT_TERMINAL_PROMPT="0")
     script = load()["jobs"]["publish"]["steps"][1]["run"]
 
-    def run():
+    def run(allow_partial=False):
         runner = tmp_path / ("runner-" + str(len(list(tmp_path.glob("runner-*")))))
         runner.mkdir()
         return subprocess.run(["bash", "-c", script], cwd=source,
-                              env=dict(env, RUNNER_TEMP=str(runner)),
+                              env=dict(env, RUNNER_TEMP=str(runner), ALLOW_PARTIAL=str(allow_partial).lower()),
                               capture_output=True, text=True)
 
     return source / "wiki", remote, summary, run
@@ -91,3 +94,14 @@ def test_missing_home_and_symlinks_fail_before_publish(publisher):
     assert result.returncode != 0
     assert "not symlinks" in result.stdout
     assert git(remote, "rev-parse", "HEAD") == head
+
+
+def test_partial_sync_preserves_existing_home(publisher):
+    source, remote, _, run = publisher
+    assert run(allow_partial=True).returncode != 0
+    (source / "Guide.md").write_text("guide")
+    result = run(allow_partial=True)
+    assert result.returncode == 0, result.stderr
+    assert git(remote, "show", "HEAD:Home.md") == "old"
+    assert git(remote, "show", "HEAD:Guide.md") == "guide"
+    assert git(remote, "show", "HEAD:Unmanaged.md") == "preserve"
