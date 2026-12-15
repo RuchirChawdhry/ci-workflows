@@ -26,6 +26,15 @@ Before first deployment, visit **Settings → Pages → Build and deployment** a
 
 The central workflow also enforces the branch restriction, keeps its build job read-only, and uses the `github-pages` environment for deployment.
 
+## Windows documentation theme lab
+
+The Starlight docs at `/ci-workflows/docs/` use a docs-only **WinUI 3 / Fluent 2-inspired CSS experiment**. Open `/ci-workflows/docs/windows/fluent-lab/` for a visual preview and real documentation examples.
+
+- `src/styles/starlight.css` contains the theme tokens, Starlight overrides and responsive design-preview components.
+- Test light/dark themes, reduced motion, keyboard focus, mobile navigation and Pagefind search.
+- The standalone landing page `src/pages/index.astro` and its `global.css` are intentionally unchanged.
+- This is a **web aesthetic**, not native Mica/Acrylic or WinUI runtime controls. No new theme package or build-time dependencies.
+
 ## Structure
 
 - `src/pages/index.astro`: marketing and navigation content
