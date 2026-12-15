@@ -69,3 +69,20 @@ def test_site_has_share_metadata_and_accessible_navigation():
     assert 'id="how-it-works"' in page
     assert 'id="principles"' in page
     assert 'prefers-reduced-motion' in (SITE / "src/styles/global.css").read_text()
+
+
+def test_windows_docs_lab_is_scoped_to_starlight_only():
+    config = (SITE / "astro.config.mjs").read_text()
+    theme = (SITE / "src/styles/starlight.css").read_text()
+    preview = (SITE / "src/content/docs/docs/windows/fluent-lab.md").read_text()
+    assert "docs/windows/fluent-lab" in config
+    assert "customCss: ['./src/styles/starlight.css']" in config
+    assert "Segoe UI Variable" in theme
+    assert "--sl-color-accent" in theme
+    assert ".sidebar-pane" in theme
+    assert "prefers-reduced-motion" in theme
+    assert "winui-preview" in preview
+    assert "PowerShell" in preview
+    assert "Visual prototype, not a native Windows app" in preview
+    # Docs-only custom CSS must not spill into the marketing landing page.
+    assert "starlight.css" not in (SITE / "src/pages/index.astro").read_text()
