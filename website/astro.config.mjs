@@ -21,10 +21,6 @@ export default defineConfig({
       sidebar: [
         { label: 'ci-workflows website', link: 'https://ruchirchawdhry.github.io/ci-workflows/' },
         {
-          label: 'Windows documentation lab',
-          items: [{ label: 'WinUI 3 design preview', slug: 'docs/windows/fluent-lab' }],
-        },
-        {
           label: 'Start here',
           items: [
             { label: 'Overview', slug: 'docs' },
