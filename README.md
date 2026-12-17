@@ -30,6 +30,7 @@ Python workflows intentionally use **uv** throughout. This is an opinionated too
 | Python | [uv monorepo CI](docs/python-cli.md), Ruff, pytest, wheel builds, compatibility checks, [pytest matrices and reporter evidence](docs/python-reporter-ci.md) |
 | JavaScript / TypeScript | [Node.js CI](docs/node-ci.md), Electron, Svelte, npm/pnpm/Yarn, builds |
 | Chromium releases | [Validated GitHub releases](docs/chromium-release.md), Copier archives, extension ZIPs and performance reports |
+| C# / .NET | [Build, VSTest, NuGet packages and release candidates](docs/csharp-ci.md) |
 | PowerShell | PSScriptAnalyzer, Pester, syntax validation |
 | CI infrastructure | [Selective CI, Node setup, caching, evidence, yq and release publishing](docs/central-ci-foundation.md) |
 | Go Task | [Pinned Task setup](actions/setup-task/README.md), Ubuntu and Windows runners |

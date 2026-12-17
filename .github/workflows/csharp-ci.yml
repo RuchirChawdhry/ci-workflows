@@ -1,0 +1,80 @@
+name: C# CI
+
+on:
+  workflow_call:
+    inputs:
+      sdk-file:
+        description: Path to global.json in the calling repository.
+        type: string
+        default: global.json
+      build-target:
+        description: Solution or project containing all test and pack projects.
+        type: string
+        required: true
+      test-projects:
+        description: Newline-separated VSTest .csproj paths.
+        type: string
+        required: true
+      pack-projects:
+        description: Newline-separated .csproj paths to pack, or empty to skip.
+        type: string
+        default: ''
+      allow-empty-tests:
+        description: Warn instead of failing when a test project runs zero passing tests.
+        type: boolean
+        default: false
+      stable-tag-release:
+        description: Require a stable vMAJOR.MINOR.PATCH tag and passing tests in every report.
+        type: boolean
+        default: false
+      runs-on:
+        description: Runner with PowerShell 7. Use Windows for WPF and WinUI.
+        type: string
+        default: windows-2025
+      test-artifact-name:
+        description: Artifact name for test reports.
+        type: string
+        default: csharp-test-results
+      package-artifact-name:
+        description: Artifact name for NuGet packages and checksums.
+        type: string
+        default: csharp-nuget-packages
+
+permissions:
+  contents: read
+
+jobs:
+  build-test-pack:
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 20
+    steps:
+      - name: Checkout calling repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run C# validation
+        id: csharp
+        uses: $/actions/csharp-ci
+        with:
+          sdk-file: ${{ inputs.sdk-file }}
+          build-target: ${{ inputs.build-target }}
+          test-projects: ${{ inputs.test-projects }}
+          pack-projects: ${{ inputs.pack-projects }}
+          allow-empty-tests: ${{ inputs.allow-empty-tests }}
+          stable-tag-release: ${{ inputs.stable-tag-release }}
+      - name: Upload test results
+        if: ${{ always() && steps.csharp.outputs.test-results != '' }}
+        uses: $/actions/upload-evidence
+        with:
+          name: ${{ inputs.test-artifact-name }}
+          path: ${{ steps.csharp.outputs.test-results }}/**/*.trx
+          if-no-files-found: ignore
+      - name: Upload NuGet packages and checksums
+        if: ${{ inputs.pack-projects != '' }}
+        uses: $/actions/upload-evidence
+        with:
+          name: ${{ inputs.package-artifact-name }}
+          path: |
+            ${{ steps.csharp.outputs.packages }}/*.nupkg
+            ${{ steps.csharp.outputs.packages }}/SHA256SUMS.txt
+          compression-level: '0'

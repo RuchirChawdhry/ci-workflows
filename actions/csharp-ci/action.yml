@@ -1,0 +1,60 @@
+name: C# build, test, and pack
+description: Install the pinned .NET SDK, build once, run VSTest, and optionally create NuGet packages.
+inputs:
+  sdk-file:
+    description: Path to global.json in the calling repository.
+    required: false
+    default: global.json
+  build-target:
+    description: Solution or project containing all test and pack projects.
+    required: true
+  test-projects:
+    description: Newline-separated VSTest .csproj paths.
+    required: true
+  pack-projects:
+    description: Newline-separated .csproj paths to pack, or empty to skip.
+    required: false
+    default: ''
+  allow-empty-tests:
+    description: Warn instead of failing when a test project runs zero passing tests.
+    default: 'false'
+  stable-tag-release:
+    description: Require a stable vMAJOR.MINOR.PATCH tag and passing tests in every report.
+    default: 'false'
+outputs:
+  test-results:
+    description: Directory containing VSTest TRX reports.
+    value: ${{ steps.paths.outputs.test-results }}
+  packages:
+    description: Directory containing NuGet packages and SHA256SUMS.txt.
+    value: ${{ steps.paths.outputs.packages }}
+runs:
+  using: composite
+  steps:
+    - name: Set up .NET
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        global-json-file: ${{ inputs.sdk-file }}
+    - name: Allocate evidence directories
+      id: paths
+      shell: pwsh
+      run: |
+        $directory = Join-Path $env:RUNNER_TEMP ("csharp-ci-" + [guid]::NewGuid().ToString('N'))
+        "test-results=$(Join-Path $directory 'test-results')" >> $env:GITHUB_OUTPUT
+        "packages=$(Join-Path $directory 'packages')" >> $env:GITHUB_OUTPUT
+    - name: Build, test, and pack
+      shell: pwsh
+      env:
+        BUILD_TARGET: ${{ inputs.build-target }}
+        TEST_PROJECTS: ${{ inputs.test-projects }}
+        PACK_PROJECTS: ${{ inputs.pack-projects }}
+        ALLOW_EMPTY_TESTS: ${{ inputs.allow-empty-tests }}
+        STABLE_TAG_RELEASE: ${{ inputs.stable-tag-release }}
+        TEST_RESULTS: ${{ steps.paths.outputs.test-results }}
+        PACKAGE_OUTPUT: ${{ steps.paths.outputs.packages }}
+      run: |
+        & (Join-Path $env:GITHUB_ACTION_PATH 'build-test-pack.ps1') `
+          -BuildTarget $env:BUILD_TARGET -TestProjects $env:TEST_PROJECTS -PackProjects $env:PACK_PROJECTS `
+          -TestResults $env:TEST_RESULTS -PackageOutput $env:PACKAGE_OUTPUT `
+          -AllowEmptyTests:($env:ALLOW_EMPTY_TESTS -eq 'true') `
+          -StableTagRelease:($env:STABLE_TAG_RELEASE -eq 'true')
