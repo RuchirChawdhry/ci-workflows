@@ -153,6 +153,7 @@ jobs:
           node-version: '22'
           project-path: .ci-generated
           package-manager: pnpm
+          cache: 'true'
       - name: Install Chromium project dependencies
         id: install_chromium_project_dependencies
         if: inputs.profile == 'chromium'
@@ -200,51 +201,28 @@ jobs:
           retention-days: 7
       - name: Summarize validation stages
         if: always()
-        env:
-          STAGE_CHECK_OUT_CALLING_TEMPLATE: ${{ steps.check_out_calling_template.outcome }}
-          STAGE_VALIDATE_PROFILE: ${{ steps.validate_profile.outcome }}
-          STAGE_SET_UP_UV: ${{ steps.set_up_uv.outcome }}
-          STAGE_TEST_TEMPLATE_CONTRACTS: ${{ steps.test_template_contracts.outcome }}
-          STAGE_RENDER_CURRENT_TEMPLATE: ${{ steps.render_current_template.outcome }}
-          STAGE_PYTHON_VERSION: ${{ steps.python_version.outcome }}
-          STAGE_CHECK_GENERATED_PYTHON_PROJECT: ${{ steps.check_generated_python_project.outcome }}
-          STAGE_BUILD_PYTHON_DISTRIBUTIONS: ${{ steps.build_python_distributions.outcome }}
-          STAGE_RESOLVE_GENERATED_CONSOLE_SCRIPT: ${{ steps.resolve_generated_console_script.outcome }}
-          STAGE_SMOKE_TEST_INSTALLED_CLI: ${{ steps.smoke_test_installed_cli.outcome }}
-          STAGE_INSTALL_AND_VERIFY_WINUI_WHEEL: ${{ steps.install_and_verify_winui_wheel.outcome }}
-          STAGE_SET_UP_NODE_JS: ${{ steps.set_up_node_js.outcome }}
-          STAGE_INSTALL_CHROMIUM_PROJECT_DEPENDENCIES: ${{ steps.install_chromium_project_dependencies.outcome }}
-          STAGE_TYPECHECK_CHROMIUM_PROJECT: ${{ steps.typecheck_chromium_project.outcome }}
-          STAGE_LINT_CHROMIUM_PROJECT: ${{ steps.lint_chromium_project.outcome }}
-          STAGE_TEST_CHROMIUM_PROJECT: ${{ steps.test_chromium_project.outcome }}
-          STAGE_BUILD_AND_VERIFY_CHROMIUM_PROJECT: ${{ steps.build_and_verify_chromium_project.outcome }}
-          STAGE_BROWSER_INTEGRATION_TESTS: ${{ steps.browser_integration_tests.outcome }}
-          STAGE_REPORTS: ${{ steps.reports.outcome }}
-        run: |
-          {
-            echo '## Copier validation'
-            echo
-            echo '| Stage | Outcome |'
-            echo '| --- | --- |'
-            printf '| Check out calling template | %s |\n' "$STAGE_CHECK_OUT_CALLING_TEMPLATE"
-            printf '| Validate profile | %s |\n' "$STAGE_VALIDATE_PROFILE"
-            printf '| Set up uv | %s |\n' "$STAGE_SET_UP_UV"
-            printf '| Test template contracts | %s |\n' "$STAGE_TEST_TEMPLATE_CONTRACTS"
-            printf '| Render current template | %s |\n' "$STAGE_RENDER_CURRENT_TEMPLATE"
-            printf '| Read generated Python version | %s |\n' "$STAGE_PYTHON_VERSION"
-            printf '| Check generated Python project | %s |\n' "$STAGE_CHECK_GENERATED_PYTHON_PROJECT"
-            printf '| Build Python distributions | %s |\n' "$STAGE_BUILD_PYTHON_DISTRIBUTIONS"
-            printf '| Resolve generated console script | %s |\n' "$STAGE_RESOLVE_GENERATED_CONSOLE_SCRIPT"
-            printf '| Smoke test installed CLI | %s |\n' "$STAGE_SMOKE_TEST_INSTALLED_CLI"
-            printf '| Install and verify WinUI wheel | %s |\n' "$STAGE_INSTALL_AND_VERIFY_WINUI_WHEEL"
-            printf '| Set up Node.js | %s |\n' "$STAGE_SET_UP_NODE_JS"
-            printf '| Install Chromium project dependencies | %s |\n' "$STAGE_INSTALL_CHROMIUM_PROJECT_DEPENDENCIES"
-            printf '| Typecheck Chromium project | %s |\n' "$STAGE_TYPECHECK_CHROMIUM_PROJECT"
-            printf '| Lint Chromium project | %s |\n' "$STAGE_LINT_CHROMIUM_PROJECT"
-            printf '| Test Chromium project | %s |\n' "$STAGE_TEST_CHROMIUM_PROJECT"
-            printf '| Build and verify Chromium project | %s |\n' "$STAGE_BUILD_AND_VERIFY_CHROMIUM_PROJECT"
-            printf '| Browser integration tests | %s |\n' "$STAGE_BROWSER_INTEGRATION_TESTS"
-            printf '| Upload JUnit reports | %s |\n' "$STAGE_REPORTS"
-            echo
-            echo 'JUnit XML: copier-junit artifact (when tests produced reports).'
-          } >> "$GITHUB_STEP_SUMMARY"
+        uses: $/actions/step-summary
+        with:
+          title: Copier validation
+          level: '##'
+          stages: |
+            Check out calling template=${{ steps.check_out_calling_template.outcome }}
+            Validate profile=${{ steps.validate_profile.outcome }}
+            Set up uv=${{ steps.set_up_uv.outcome }}
+            Test template contracts=${{ steps.test_template_contracts.outcome }}
+            Render current template=${{ steps.render_current_template.outcome }}
+            Read generated Python version=${{ steps.python_version.outcome }}
+            Check generated Python project=${{ steps.check_generated_python_project.outcome }}
+            Build Python distributions=${{ steps.build_python_distributions.outcome }}
+            Resolve generated console script=${{ steps.resolve_generated_console_script.outcome }}
+            Smoke test installed CLI=${{ steps.smoke_test_installed_cli.outcome }}
+            Install and verify WinUI wheel=${{ steps.install_and_verify_winui_wheel.outcome }}
+            Set up Node.js=${{ steps.set_up_node_js.outcome }}
+            Install Chromium project dependencies=${{ steps.install_chromium_project_dependencies.outcome }}
+            Typecheck Chromium project=${{ steps.typecheck_chromium_project.outcome }}
+            Lint Chromium project=${{ steps.lint_chromium_project.outcome }}
+            Test Chromium project=${{ steps.test_chromium_project.outcome }}
+            Build and verify Chromium project=${{ steps.build_and_verify_chromium_project.outcome }}
+            Browser integration tests=${{ steps.browser_integration_tests.outcome }}
+            Upload JUnit reports=${{ steps.reports.outcome }}
+          footer: 'JUnit XML: copier-junit artifact (when tests produced reports).'

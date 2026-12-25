@@ -104,27 +104,14 @@ runs:
       run: uv run --no-sync "$CLI_COMMAND" --help
     - name: Summarize Python quality checks
       if: always()
-      shell: bash
-      working-directory: ${{ inputs.project-path }}
-      env:
-        STAGE_SET_UP_UV: ${{ steps.set_up_uv.outcome }}
-        STAGE_INSTALL_PYTHON_AND_PROJECT_DEPENDENCIES: ${{ steps.install_python_and_project_dependencies.outcome }}
-        STAGE_VERIFY_PYTHON: ${{ steps.verify_python.outcome }}
-        STAGE_LINT: ${{ steps.lint.outcome }}
-        STAGE_CHECK_FORMATTING: ${{ steps.check_formatting.outcome }}
-        STAGE_TEST: ${{ steps.test.outcome }}
-        STAGE_CLI_HELP_SMOKE_TEST: ${{ steps.cli_help_smoke_test.outcome }}
-      run: |
-        {
-          echo '### Python quality checks'
-          echo
-          echo '| Stage | Outcome |'
-          echo '| --- | --- |'
-          printf '| Set up uv | %s |\n' "$STAGE_SET_UP_UV"
-          printf '| Install Python and project dependencies | %s |\n' "$STAGE_INSTALL_PYTHON_AND_PROJECT_DEPENDENCIES"
-          printf '| Verify Python | %s |\n' "$STAGE_VERIFY_PYTHON"
-          printf '| Lint | %s |\n' "$STAGE_LINT"
-          printf '| Check formatting | %s |\n' "$STAGE_CHECK_FORMATTING"
-          printf '| Test | %s |\n' "$STAGE_TEST"
-          printf '| CLI help smoke test | %s |\n' "$STAGE_CLI_HELP_SMOKE_TEST"
-        } >> "$GITHUB_STEP_SUMMARY"
+      uses: $/actions/step-summary
+      with:
+        title: Python quality checks
+        stages: |
+          Set up uv=${{ steps.set_up_uv.outcome }}
+          Install Python and project dependencies=${{ steps.install_python_and_project_dependencies.outcome }}
+          Verify Python=${{ steps.verify_python.outcome }}
+          Lint=${{ steps.lint.outcome }}
+          Check formatting=${{ steps.check_formatting.outcome }}
+          Test=${{ steps.test.outcome }}
+          CLI help smoke test=${{ steps.cli_help_smoke_test.outcome }}

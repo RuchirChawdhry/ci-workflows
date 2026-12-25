@@ -1,0 +1,44 @@
+name: Step summary table
+description: Render a markdown stage-outcome table to GITHUB_STEP_SUMMARY from newline-separated Label=outcome pairs.
+inputs:
+  title:
+    description: Heading text for the summary section
+    required: true
+  level:
+    description: Markdown heading level (e.g. '##' or '###')
+    required: false
+    default: '###'
+  stages:
+    description: Newline-separated Label=outcome pairs, one per line
+    required: true
+  footer:
+    description: Optional footer text emitted after the table
+    required: false
+    default: ''
+runs:
+  using: composite
+  steps:
+    - name: Write summary table
+      shell: bash
+      env:
+        SUMMARY_TITLE: ${{ inputs.title }}
+        SUMMARY_LEVEL: ${{ inputs.level }}
+        SUMMARY_STAGES: ${{ inputs.stages }}
+        SUMMARY_FOOTER: ${{ inputs.footer }}
+      run: |
+        set -euo pipefail
+        [[ "$SUMMARY_LEVEL" =~ ^#{1,6}$ ]] || { echo 'level must be 1-6 hash characters' >&2; exit 1; }
+        {
+          printf '%s %s\n\n' "$SUMMARY_LEVEL" "$SUMMARY_TITLE"
+          echo '| Stage | Outcome |'
+          echo '| --- | --- |'
+          while IFS= read -r line; do
+            [[ -z "$line" ]] && continue
+            [[ "$line" == *=* ]] || { echo "Invalid stage line (expected Label=outcome): $line" >&2; exit 1; }
+            printf '| %s | %s |\n' "${line%%=*}" "${line#*=}"
+          done <<< "$SUMMARY_STAGES"
+          if [[ -n "$SUMMARY_FOOTER" ]]; then
+            echo
+            echo "$SUMMARY_FOOTER"
+          fi
+        } >> "$GITHUB_STEP_SUMMARY"

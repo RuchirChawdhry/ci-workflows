@@ -67,8 +67,12 @@ def test_version_setup_and_reports():
     assert steps["reports"]["if"] == "always()"
     summary = next(s for s in workflow["jobs"]["validate"]["steps"] if s["name"] == "Summarize validation stages")
     assert summary["if"] == "always()"
-    assert "GITHUB_STEP_SUMMARY" in summary["run"]
-    assert all(s["id"].upper() in summary["run"] for s in steps.values())
+    assert summary["uses"] == "$/actions/step-summary"
+    assert summary["with"]["title"] == "Copier validation"
+    assert summary["with"]["level"] == "##"
+    stages = summary["with"]["stages"]
+    assert all(f"steps.{s['id']}.outcome" in stages for s in steps.values() if "id" in s)
+    assert summary["with"]["footer"] == "JUnit XML: copier-junit artifact (when tests produced reports)."
     assert "3.14.7" not in (ROOT / ".github/workflows/copier-ci.yml").read_text()
 
 
