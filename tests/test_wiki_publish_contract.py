@@ -1,6 +1,7 @@
 """Exercise the reusable wiki publisher against a real local Git repository."""
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -68,6 +69,7 @@ def publisher(tmp_path):
     return source / "wiki", remote, summary, run
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="workflow targets ubuntu-slim runners")
 def test_sync_preserves_unmanaged_pages_and_is_idempotent(publisher):
     source, remote, summary, run = publisher
     (source / "Home.md").write_text("new")
@@ -84,6 +86,7 @@ def test_sync_preserves_unmanaged_pages_and_is_idempotent(publisher):
     assert "Wiki already up to date." in summary.read_text()
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="workflow targets ubuntu-slim runners")
 def test_missing_home_and_symlinks_fail_before_publish(publisher):
     source, remote, _, run = publisher
     head = git(remote, "rev-parse", "HEAD")
@@ -96,6 +99,7 @@ def test_missing_home_and_symlinks_fail_before_publish(publisher):
     assert git(remote, "rev-parse", "HEAD") == head
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="workflow targets ubuntu-slim runners")
 def test_partial_sync_preserves_existing_home(publisher):
     source, remote, _, run = publisher
     assert run(allow_partial=True).returncode != 0

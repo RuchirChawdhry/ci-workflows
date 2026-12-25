@@ -57,10 +57,11 @@ MOCK = r'''
 import json
 import os
 import sys
+from pathlib import Path
 
 args = sys.argv[1:]
 case = os.environ["CASE"]
-with open(os.environ["CALL_LOG"], "a") as f:
+with Path(os.environ["CALL_LOG"]).open("a") as f:
     f.write(json.dumps(args) + "\n")
 
 def emit(value, status=0):
@@ -96,6 +97,7 @@ sys.exit("Unexpected gh command: " + repr(args))
 '''
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="workflow targets ubuntu-slim runners")
 @pytest.mark.parametrize(
     "case,dry_run,handoff,merge,label",
     [

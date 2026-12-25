@@ -56,4 +56,7 @@ def test_cli_exec_uses_args_not_a_shell(tmp_path):
     calls = []
     probe(project(tmp_path), "3.12", executor(calls=calls), cli_command="my-tool")
     assert all(isinstance(args, list) for _, args in calls)
-    assert any(args[-1:] == ["--help"] and args[0].endswith("/my-tool") for _, args in calls)
+    assert any(
+        args[-1:] == ["--help"] and str(args[0]).replace("\\", "/").endswith("/my-tool")
+        for _, args in calls
+    )

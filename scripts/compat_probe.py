@@ -77,7 +77,9 @@ def probe(project, version, execute=execute_command, *, import_name="",
 
     with tempfile.TemporaryDirectory(prefix="compat-") as temporary:
         envdir = Path(temporary) / "venv"
-        python = envdir / "bin" / "python"
+        scripts_dir = "Scripts" if sys.platform == "win32" else "bin"
+        python_exe = "python.exe" if sys.platform == "win32" else "python"
+        python = envdir / scripts_dir / python_exe
         if not check("provision", ["uv", "python", "install", version]):
             return result
         if not check("venv", ["uv", "venv", "--python", version, "--managed-python", envdir]):
@@ -131,7 +133,7 @@ def probe(project, version, execute=execute_command, *, import_name="",
                 result.update(status="CONFIG", failed_stage="cli",
                               reason="CLI must be one executable name")
                 return result
-            if not check("cli", [envdir / "bin" / cli_command, "--help"]):
+            if not check("cli", [envdir / scripts_dir / cli_command, "--help"]):
                 return result
         if (project / "tests").is_dir():
             if not check("tests", [python, "-m", "pytest", "-q", "tests"]):

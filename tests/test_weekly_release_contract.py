@@ -45,7 +45,7 @@ def repository(tmp_path):
     for name, body in files.items():
         path = tmp_path / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(body)
+        path.write_text(body, newline="\n")
     git(tmp_path, "add", ".")
     git(tmp_path, "commit", "-qm", "first")
     git(tmp_path, "tag", "weekly-2026-10-25")
@@ -93,7 +93,7 @@ def test_bundle_file_selection_is_exact(tmp_path):
             "assets/logo.svg",
             "README.md", "LICENSE",
         }
-        assert z.read("README.md") == b"# Hello\n"
+        assert z.read("README.md").replace(b"\r\n", b"\n") == b"# Hello\n"
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
     assert checksum.read_text().strip() == f"{digest}  {archive.name}"
 
@@ -104,33 +104,33 @@ def test_only_distributable_changes_trigger_release(tmp_path):
     base = "weekly-2026-10-25"
     assert not mod.has_changes(tmp_path, base, "HEAD")
 
-    (tmp_path / "tests/test_example.py").write_text("assert False\n")
-    (tmp_path / "website/index.html").write_text("Changed\n")
+    (tmp_path / "tests/test_example.py").write_text("assert False\n", newline="\n")
+    (tmp_path / "website/index.html").write_text("Changed\n", newline="\n")
     git(tmp_path, "add", ".")
     git(tmp_path, "commit", "-qm", "tests and website")
     assert not mod.has_changes(tmp_path, base, "HEAD")
 
-    (tmp_path / "scripts/example.py").write_text("print(456)\n")
+    (tmp_path / "scripts/example.py").write_text("print(456)\n", newline="\n")
     git(tmp_path, "add", ".")
     git(tmp_path, "commit", "-qm", "helper changed")
     assert mod.has_changes(tmp_path, base, "HEAD")
 
-    (tmp_path / "scripts/example.py").write_text(files["scripts/example.py"])
+    (tmp_path / "scripts/example.py").write_text(files["scripts/example.py"], newline="\n")
     git(tmp_path, "add", ".")
     git(tmp_path, "commit", "-qm", "revert helper")
     assert not mod.has_changes(tmp_path, base, "HEAD")
 
-    (tmp_path / "assets/logo.svg").write_text("<svg>new</svg>\n")
+    (tmp_path / "assets/logo.svg").write_text("<svg>new</svg>\n", newline="\n")
     git(tmp_path, "add", ".")
     git(tmp_path, "commit", "-qm", "new logo")
     assert mod.has_changes(tmp_path, base, "HEAD")
 
-    (tmp_path / "assets/logo.svg").write_text(files["assets/logo.svg"])
+    (tmp_path / "assets/logo.svg").write_text(files["assets/logo.svg"], newline="\n")
     git(tmp_path, "add", ".")
     git(tmp_path, "commit", "-qm", "revert logo")
     assert not mod.has_changes(tmp_path, base, "HEAD")
 
-    (tmp_path / ".github/workflows/sample.yml").write_text("name: Updated\n")
+    (tmp_path / ".github/workflows/sample.yml").write_text("name: Updated\n", newline="\n")
     git(tmp_path, "add", ".")
     git(tmp_path, "commit", "-qm", "workflow changed")
     assert mod.has_changes(tmp_path, base, "HEAD")
