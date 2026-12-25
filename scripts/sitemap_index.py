@@ -182,93 +182,8 @@ def write_xml(path, kind, item, urls):
 
 
 def write_robots(path, host, leaves):
-    groups = {
-        "AI search, assistants and model crawlers": (
-            "OAI-SearchBot",
-            "GPTBot",
-            "ChatGPT-User",
-            "ClaudeBot",
-            "Claude-SearchBot",
-            "Claude-User",
-            "anthropic-ai",
-            "Claude-Web",
-            "PerplexityBot",
-            "Perplexity-User",
-            "Google-Extended",
-            "Google-CloudVertexBot",
-            "GoogleOther",
-            "GoogleOther-Image",
-            "GoogleOther-Video",
-            "Applebot-Extended",
-            "Amazonbot",
-            "Amzn-SearchBot",
-            "Amzn-User",
-            "Bytespider",
-            "Meta-ExternalAgent",
-            "Meta-ExternalFetcher",
-            "Meta-WebIndexer",
-            "FacebookBot",
-            "DuckAssistBot",
-            "MistralAI-User",
-            "MistralAI-Index",
-            "cohere-ai",
-            "YouBot",
-            "ExaSearchBot",
-            "Diffbot",
-            "omgili",
-            "omgilibot",
-        ),
-        "Search engines": (
-            "Googlebot",
-            "Googlebot-Image",
-            "Googlebot-Video",
-            "Googlebot-News",
-            "bingbot",
-            "BingPreview",
-            "msnbot",
-            "Applebot",
-            "DuckDuckBot",
-            "DuckDuckGo-Favicons-Bot",
-            "Baiduspider",
-            "YandexBot",
-            "YandexImages",
-            "YandexVideo",
-            "Slurp",
-            "Sogou",
-            "Exabot",
-            "PetalBot",
-            "SeznamBot",
-            "NaverBot",
-            "Yeti",
-            "Qwantbot",
-            "MojeekBot",
-        ),
-        "SEO and site audit crawlers": (
-            "AhrefsBot",
-            "AhrefsSiteAudit",
-            "SemrushBot",
-            "SiteAuditBot",
-            "SplitSignalBot",
-            "MJ12bot",
-            "DotBot",
-            "Rogerbot",
-            "BLEXBot",
-            "DataForSeoBot",
-            "serpstatbot",
-            "SiteCheckerBotCrawler",
-            "RyteBot",
-            "Screaming Frog SEO Spider",
-        ),
-        "Research, datasets and web archives": (
-            "CCBot",
-            "archive.org_bot",
-            "ia_archiver",
-            "Heritrix",
-            "Nutch",
-            "Scrapy",
-            "TurnitinBot",
-        ),
-    }
+    agents_path = Path(__file__).resolve().parent / "robots-agents.json"
+    groups = json.loads(agents_path.read_text(encoding="utf-8"))
     lines = ["# Public crawler access policy"]
     for label, agents in groups.items():
         lines.extend(["", f"# {label}"])
@@ -329,7 +244,7 @@ def main():
 
     summary_path = args.summary or os.environ.get("GITHUB_STEP_SUMMARY")
     if summary_path:
-        with open(summary_path, "a", encoding="utf-8") as summary:
+        with Path(summary_path).open("a", encoding="utf-8") as summary:
             summary.write(f"## Sitemap index\n\nDiscovered {len(projects)} project site(s).\n\n- sitemap.xml: {page_count} unique page URLs\n- sitemaps.xml: {sitemap_count} sitemap files\n- llms.txt: {len(llms_projects)} project documentation indexes\n")
             for name, _, leaves in projects:
                 summary.write(f"- {name}: {len(leaves)} sitemap(s)\n")
