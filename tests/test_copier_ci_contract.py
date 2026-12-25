@@ -21,7 +21,7 @@ def test_copier_workflow_contract():
     assert "windows-latest" in job["runs-on"]
     assert "ubuntu-24.04" in job["runs-on"]
     steps = job["steps"]
-    assert steps[0]["with"]["persist-credentials"] == "false"
+    assert steps[0]["uses"] == "$/actions/checkout"
     assert any(s.get("uses") == "$/actions/python-checks" for s in steps)
     assert any(s.get("uses") == "$/actions/test-python-cli" for s in steps)
     commands = "\n".join(s.get("run", "") for s in steps)

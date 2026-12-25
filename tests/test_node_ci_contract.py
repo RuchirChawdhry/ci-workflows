@@ -24,8 +24,7 @@ def test_node_workflow_is_reusable_and_read_only():
     assert job["timeout-minutes"] == "${{ inputs.timeout-minutes }}"
     assert job["defaults"]["run"]["working-directory"] == "${{ inputs.project-path }}"
     steps = job["steps"]
-    assert steps[0]["uses"].startswith("actions/checkout@")
-    assert steps[0]["with"]["persist-credentials"] == "false"
+    assert steps[0]["uses"] == "$/actions/checkout"
     assert steps[1]["uses"] == "$/actions/setup-node"
 
 

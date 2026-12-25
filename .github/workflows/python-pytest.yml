@@ -3,12 +3,16 @@ name: Python pytest
 on:
   workflow_call:
     inputs:
+      matrix-json:
+        description: Optional JSON array of Python and pytest major pairs. When empty, runs once using python-version and pytest-major.
+        type: string
+        default: ''
       python-version:
-        description: Python version for the single test job
+        description: Python version for the single test job (used when matrix-json is empty)
         type: string
         default: "3.13"
       pytest-major:
-        description: Required pytest major version
+        description: Required pytest major version (used when matrix-json is empty)
         type: string
         default: "9"
       use-pytest-group:
@@ -58,19 +62,19 @@ jobs:
   tests:
     runs-on: ubuntu-slim
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.matrix-json) || fromJSON(format('[{{"python":"{0}","pytest":"{1}"}}]', inputs.python-version, inputs.pytest-major)) }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: $/actions/checkout
+      - uses: $/actions/setup-uv
         with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          version: latest-known
-          require-checksums: true
-          python-version: ${{ inputs.python-version }}
+          python-version: ${{ matrix.python }}
       - name: Sync test environment
         env:
-          PYTHON_VERSION: ${{ inputs.python-version }}
-          PYTEST_MAJOR: ${{ inputs.pytest-major }}
+          PYTHON_VERSION: ${{ matrix.python }}
+          PYTEST_MAJOR: ${{ matrix.pytest }}
           TEST_EXTRA: ${{ inputs.test-extra }}
           USE_PYTEST_GROUP: ${{ inputs.use-pytest-group }}
         run: |
@@ -82,8 +86,8 @@ jobs:
           uv sync "${sync_args[@]}"
       - name: Verify Python and pytest versions
         env:
-          EXPECTED_PYTEST: ${{ inputs.pytest-major }}
-          EXPECTED_PYTHON: ${{ inputs.python-version }}
+          EXPECTED_PYTEST: ${{ matrix.pytest }}
+          EXPECTED_PYTHON: ${{ matrix.python }}
           PYTEST_SPEC: ${{ inputs.pytest-spec }}
         run: |
           uv run --no-sync python -c 'import os, sys, pytest; from packaging.specifiers import SpecifierSet; assert not os.environ["PYTEST_SPEC"] or SpecifierSet(os.environ["PYTEST_SPEC"]).contains(pytest.__version__); assert pytest.__version__.split(".")[0] == os.environ["EXPECTED_PYTEST"]; assert ".".join(map(str, sys.version_info[:len(os.environ["EXPECTED_PYTHON"].split("."))])) == os.environ["EXPECTED_PYTHON"]'
@@ -103,17 +107,17 @@ jobs:
         run: uv run --no-sync bash -e -o pipefail -c "$SMOKE_COMMAND"
 
       - name: Benchmark overhead
-        if: inputs.overhead-command != '' && inputs.python-version == inputs.overhead-python
+        if: inputs.overhead-command != '' && matrix.python == inputs.overhead-python
         env:
           OVERHEAD_COMMAND: ${{ inputs.overhead-command }}
         run: uv run --no-sync bash -e -o pipefail -c "$OVERHEAD_COMMAND"
       - name: Publish benchmark summary
-        if: inputs.overhead-command != '' && inputs.python-version == inputs.overhead-python
+        if: inputs.overhead-command != '' && matrix.python == inputs.overhead-python
         env:
           SUMMARY_PATH: ${{ inputs.overhead-summary }}
         run: cat -- "$SUMMARY_PATH" >> "$GITHUB_STEP_SUMMARY"
       - uses: $/actions/upload-evidence
-        if: inputs.overhead-command != '' && inputs.python-version == inputs.overhead-python
+        if: inputs.overhead-command != '' && matrix.python == inputs.overhead-python
         with:
-          name: overhead-pytest-${{ inputs.pytest-major }}
+          name: overhead-pytest-${{ matrix.pytest }}
           path: ${{ inputs.overhead-path }}

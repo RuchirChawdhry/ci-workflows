@@ -1,5 +1,6 @@
 """Test sitemap discovery and root generation without live network access."""
 from pathlib import Path
+import importlib.util
 import xml.etree.ElementTree as ET
 from urllib.robotparser import RobotFileParser
 
@@ -10,25 +11,31 @@ ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github/workflows/sitemap-index.yml"
 
 
-def load():
-    workflow = yaml.load(WORKFLOW.read_text(), Loader=yaml.BaseLoader)
-    run = workflow["jobs"]["build"]["steps"][1]["run"]
-    namespace = {"__name__": "test_sitemap"}
-    exec(compile(run.split("<<'PY'\n", 1)[1].rsplit("\nPY", 1)[0], str(WORKFLOW), "exec"), namespace)
-    return workflow, namespace
+def load_module():
+    path = ROOT / "scripts/sitemap_index.py"
+    spec = importlib.util.spec_from_file_location("sitemap_index", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def load_workflow():
+    return yaml.load(WORKFLOW.read_text(), Loader=yaml.BaseLoader)
 
 
 def test_workflow_contract():
-    workflow, _ = load()
+    workflow = load_workflow()
     assert set(workflow["on"]) == {"workflow_call"}
     assert ".github.io" in workflow["jobs"]["build"]["if"]
     assert workflow["jobs"]["build"]["permissions"] == {"contents": "read"}
     assert workflow["jobs"]["deploy"]["permissions"] == {"pages": "write", "id-token": "write"}
     assert workflow["jobs"]["deploy"]["needs"] == "build"
+    steps = workflow["jobs"]["build"]["steps"]
+    assert any("sitemap_index.py" in s.get("run", "") for s in steps)
 
 
 def test_discovery_flattens_indexes_and_excludes_other_hosts(tmp_path):
-    _, ns = load()
+    ns = load_module()
     base = "https://example.github.io/demo/"
     prefix = '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
     index = prefix + f"<sitemap><loc>{base}sitemap-0.xml</loc></sitemap>" + "<sitemap><loc>https://other.example/sitemap.xml</loc></sitemap></sitemapindex>"
@@ -39,21 +46,21 @@ def test_discovery_flattens_indexes_and_excludes_other_hosts(tmp_path):
         f"<url><loc>{base}docs/</loc></url></urlset>"
     )
     responses = {base + "sitemap-index.xml": index, base + "sitemap-0.xml": urlset}
-    ns["request"] = lambda url: (url, responses[url].encode())
-    projects = ns["discover"]("Example", [
+    ns.request = lambda url, headers=None: (url, responses[url].encode())
+    projects = ns.discover("Example", [
         {"name": "demo", "has_pages": True, "private": False},
         {"name": "hidden", "has_pages": True, "private": True},
         {"name": "example.github.io", "has_pages": True},
     ])
     assert projects == [("demo", base, {base + "sitemap-0.xml": {base.rstrip("/"), base + "docs/"}})]
-    ns["generate"]("Example", projects, tmp_path)
+    ns.generate("Example", projects, tmp_path)
     root = ET.parse(tmp_path / "sitemap.xml").getroot()
-    assert root.tag == ns["tag"]("urlset")
-    locs = [entry.findtext(ns["tag"]("loc")) for entry in root]
+    assert root.tag == ns.tag("urlset")
+    locs = [entry.findtext(ns.tag("loc")) for entry in root]
     assert locs == ["https://example.github.io/", base.rstrip("/"), base + "docs/"]
     index = ET.parse(tmp_path / "sitemaps.xml").getroot()
-    assert index.tag == ns["tag"]("sitemapindex")
-    assert [entry.findtext(ns["tag"]("loc")) for entry in index] == [
+    assert index.tag == ns.tag("sitemapindex")
+    assert [entry.findtext(ns.tag("loc")) for entry in index] == [
         base + "sitemap-0.xml", "https://example.github.io/sitemap.xml"
     ]
     assert not (tmp_path / "sitemap-root.xml").exists()
@@ -62,24 +69,24 @@ def test_discovery_flattens_indexes_and_excludes_other_hosts(tmp_path):
 
 
 def test_empty_portfolio_and_sitemap_limits(tmp_path):
-    _, ns = load()
-    assert ns["generate"]("Example", [], tmp_path) == (1, 1)
+    ns = load_module()
+    assert ns.generate("Example", [], tmp_path) == (1, 1)
     root = ET.parse(tmp_path / "sitemap.xml").getroot()
-    assert [entry.findtext(ns["tag"]("loc")) for entry in root] == ["https://example.github.io/"]
-    ns["MAX_ENTRIES"] = 1
+    assert [entry.findtext(ns.tag("loc")) for entry in root] == ["https://example.github.io/"]
+    ns.MAX_ENTRIES = 1
     with pytest.raises(ValueError, match="entry sitemap limit"):
-        ns["write_xml"](tmp_path / "oversized.xml", "urlset", "url", ["https://example.github.io/", "https://example.github.io/demo/"])
-    ns["LIMIT"] = 1
+        ns.write_xml(tmp_path / "oversized.xml", "urlset", "url", ["https://example.github.io/", "https://example.github.io/demo/"])
+    ns.LIMIT = 1
     with pytest.raises(ValueError, match="MB sitemap limit"):
-        ns["write_xml"](tmp_path / "oversized.xml", "urlset", "url", ["https://example.github.io/"])
+        ns.write_xml(tmp_path / "oversized.xml", "urlset", "url", ["https://example.github.io/"])
 
 
 def test_robots_explicitly_allows_crawlers_and_lists_all_sitemaps(tmp_path):
-    _, ns = load()
+    ns = load_module()
     host = "https://example.github.io/"
     leaves = {host + "demo/sitemap-0.xml", host + "other/sitemap.xml"}
     path = tmp_path / "robots.txt"
-    ns["write_robots"](path, host, leaves)
+    ns.write_robots(path, host, leaves)
     lines = path.read_text().splitlines()
     agents = [line.split(": ", 1)[1] for line in lines if line.startswith("User-agent: ")]
     assert len(agents) == 78
@@ -95,9 +102,8 @@ def test_robots_explicitly_allows_crawlers_and_lists_all_sitemaps(tmp_path):
     assert parser.site_maps() == [host + "sitemaps.xml", host + "sitemap.xml", *sorted(leaves)]
 
 
-
 def test_domain_llms_discovery_independent_of_sitemaps(tmp_path):
-    _, ns = load()
+    ns = load_module()
     host = "https://example.github.io/"
     entries = [
         {"name": "zeta", "has_pages": True, "description": "Line one\nLine two"},
@@ -117,19 +123,19 @@ def test_domain_llms_discovery_independent_of_sitemaps(tmp_path):
     }
     requested = []
 
-    def fake_request(url):
+    def fake_request(url, headers=None):
         requested.append(url)
         name = url.removeprefix(host).split("/")[0]
         if name == "absent":
-            raise ns["HTTPError"](url, 404, "Not found", None, None)
+            raise ns.HTTPError(url, 404, "Not found", None, None)
         final, data = responses[name]
         return host + final + "/llms.txt", data
 
-    ns["request"] = fake_request
-    projects = ns["discover_llms"]("Example", entries)
+    ns.request = fake_request
+    projects = ns.discover_llms("Example", entries)
     assert [name for name, _, _ in projects] == ["alpha", "zeta"]
     assert requested == [host + name + "/llms.txt" for name in ("absent", "alpha", "html", "redirect", "zeta")]
-    ns["generate"]("Example", [], tmp_path, projects)
+    ns.generate("Example", [], tmp_path, projects)
     llms = (tmp_path / "llms.txt").read_text()
     assert llms.startswith("# Example")
     assert rf"- [alpha]({host}alpha/llms.txt): CLI \*tool\*" in llms
@@ -140,6 +146,6 @@ def test_domain_llms_discovery_independent_of_sitemaps(tmp_path):
 
 
 def test_empty_domain_llms(tmp_path):
-    _, ns = load()
-    ns["generate"]("Example", [], tmp_path)
+    ns = load_module()
+    ns.generate("Example", [], tmp_path)
     assert "## Projects" in (tmp_path / "llms.txt").read_text()

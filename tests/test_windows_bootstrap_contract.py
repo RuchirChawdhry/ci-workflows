@@ -14,8 +14,7 @@ def test_reusable_bootstrap_executes_and_verifies_real_installation():
     job = wf["jobs"]["bootstrap"]
     assert job["runs-on"] == "${{ inputs.runs-on }}"
     steps = job["steps"]
-    assert "actions/checkout@" in steps[0]["uses"]
-    assert steps[0]["with"]["persist-credentials"] == "false"
+    assert steps[0]["uses"] == "$/actions/checkout"
     assert 'Copy-Item' in steps[1]["run"] and '.app-config.yml' in steps[1]["run"]
     assert "bootstrap.ps1" in steps[2]["run"]
     verify = steps[3]["run"]

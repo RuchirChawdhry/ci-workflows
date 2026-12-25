@@ -80,9 +80,7 @@ jobs:
         working-directory: ${{ inputs.project-path }}
     steps:
       - name: Check out consumer project
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+        uses: $/actions/checkout
 
       - name: Set up Node.js and package manager
         id: manager

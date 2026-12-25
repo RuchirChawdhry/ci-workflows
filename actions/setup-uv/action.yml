@@ -1,0 +1,43 @@
+name: Set up uv
+description: Install latest uv with pinned Python 3.14.7 and consistent caching. Single SHA pin for the entire repository.
+
+inputs:
+  python-version:
+    description: Python version to install; pass empty string to skip Python installation
+    required: false
+    default: '3.14.7'
+  cache:
+    description: Enable uv cache (true or false)
+    required: false
+    default: 'true'
+  cache-dependency-glob:
+    description: Newline-separated glob patterns for cache key invalidation
+    required: false
+    default: |
+      **/uv.lock
+      **/pyproject.toml
+  cache-suffix:
+    description: Optional suffix appended to the cache key
+    required: false
+    default: ''
+  require-checksums:
+    description: Require checksum verification for uv binary download
+    required: false
+    default: 'true'
+  version:
+    description: uv version to install
+    required: false
+    default: latest-known
+
+runs:
+  using: composite
+  steps:
+    - name: Set up uv
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        version: ${{ inputs.version }}
+        python-version: ${{ inputs.python-version }}
+        enable-cache: ${{ inputs.cache }}
+        cache-dependency-glob: ${{ inputs.cache-dependency-glob }}
+        cache-suffix: ${{ inputs.cache-suffix }}
+        require-checksums: ${{ inputs.require-checksums }}

@@ -43,21 +43,16 @@ jobs:
         python: ${{ fromJSON(inputs.versions-json) }}
     steps:
       - name: Checkout consumer project
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+        uses: $/actions/checkout
       - name: Checkout exact shared-workflow implementation
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: $/actions/checkout
         with:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
           path: .ci-workflows
-          persist-credentials: false
       - name: Set up uv
-        uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        uses: $/actions/setup-uv
         with:
-          version: latest-known
-          enable-cache: true
           cache-suffix: compat-${{ matrix.python }}
           cache-dependency-glob: |
             ${{ inputs.package-path }}/pyproject.toml
@@ -102,16 +97,15 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout exact shared-workflow implementation
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: $/actions/checkout
         with:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
-          persist-credentials: false
       - name: Set up uv
-        uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        uses: $/actions/setup-uv
         with:
-          version: latest-known
-          enable-cache: false
+          cache: 'false'
+          python-version: ''
       - name: Download available probe results
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         continue-on-error: true

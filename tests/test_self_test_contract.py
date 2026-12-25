@@ -22,7 +22,7 @@ def test_every_pull_request_runs_contract_tests():
 def test_contract_checks_use_uv_with_python_3147():
     workflow = yaml.load(WORKFLOW.read_text(), Loader=yaml.BaseLoader)
     steps = workflow["jobs"]["contracts"]["steps"]
-    assert any("astral-sh/setup-uv@" in step.get("uses", "") for step in steps)
+    assert any('$/actions/setup-uv' in step.get("uses", "") for step in steps)
     scripts = "\n".join(step.get("run", "") for step in steps)
     assert "uv python install 3.14.7" in scripts
     assert "uv run --no-project --python 3.14.7" in scripts

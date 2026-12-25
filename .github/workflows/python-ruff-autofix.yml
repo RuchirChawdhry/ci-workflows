@@ -44,13 +44,12 @@ jobs:
     outputs:
       commit: ${{ steps.fix.outputs.commit }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: $/actions/checkout
         with:
           ref: ${{ github.sha }}
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+          persist-credentials: true
+      - uses: $/actions/setup-uv
         with:
-          version: latest-known
-          require-checksums: true
           python-version: ${{ inputs.python-version }}
       - name: Sync quality environment
         env:
@@ -150,10 +149,9 @@ jobs:
     runs-on: ubuntu-slim
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: $/actions/checkout
         with:
           ref: ${{ needs.autofix.outputs.commit || github.sha }}
-          persist-credentials: false
       - name: Shared Python quality checks
         uses: $/actions/python-checks
         with:

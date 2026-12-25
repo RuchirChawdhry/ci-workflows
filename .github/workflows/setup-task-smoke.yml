@@ -16,9 +16,7 @@ jobs:
       matrix:
         runner: [ubuntu-latest, ubuntu-slim, windows-2022, windows-2025, windows-latest]
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      - uses: $/actions/checkout
       - name: Install pinned Task without cache
         id: task
         uses: ./actions/setup-task

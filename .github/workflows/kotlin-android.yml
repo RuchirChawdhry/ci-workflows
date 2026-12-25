@@ -21,9 +21,10 @@ jobs:
       PROJECT: ${{ inputs.template && 'generated' || '.' }}
       ANDROID_CI_MODE: ${{ inputs.mode }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: $/actions/checkout
         with:
           fetch-depth: 0
+          persist-credentials: true
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -35,9 +36,10 @@ jobs:
           packages: 'platform-tools'
           log-accepted-android-sdk-licenses: false
       - if: inputs.template
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: $/actions/setup-uv
         with:
-          enable-cache: false # Copier is invoked via uvx; this repository has no Python lockfile.
+          cache: 'false'
+          python-version: ''
       - if: inputs.template
         name: Generate project
         run: uvx --from copier==9.19.1 copier copy --defaults --vcs-ref=HEAD . generated

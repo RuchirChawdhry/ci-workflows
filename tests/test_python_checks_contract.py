@@ -29,8 +29,7 @@ def test_python_cli_wrapper_delegates_quality_to_composite_action():
 
     steps = job["steps"]
     assert len(steps) == 2
-    assert steps[0]["uses"].startswith("actions/checkout@")
-    assert steps[0]["with"]["persist-credentials"] == "false"
+    assert steps[0]["uses"] == "$/actions/checkout"
     # Self-repository syntax pins the action to the called workflow's own commit.
     assert steps[1]["uses"] == "$/actions/python-checks"
     assert steps[1]["with"] == {

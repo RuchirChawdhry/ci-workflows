@@ -31,7 +31,7 @@ def test_workflow_contract():
     assert workflow["on"]["workflow_call"]["inputs"]["allow_partial"]["default"] == "false"
     assert job["steps"][1]["env"]["ALLOW_PARTIAL"] == "${{ inputs.allow_partial }}"
     assert job["concurrency"] == {"group": "publish-wiki", "cancel-in-progress": "false"}
-    assert job["steps"][0]["with"]["persist-credentials"] == "false"
+    assert job["steps"][0]["uses"] == "$/actions/checkout"
     assert job["steps"][1]["env"]["WIKI_TOKEN"] == "${{ secrets.WIKI_TOKEN || github.token }}"
 
 

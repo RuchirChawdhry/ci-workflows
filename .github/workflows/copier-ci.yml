@@ -39,9 +39,8 @@ jobs:
     steps:
       - name: Check out calling template
         id: check_out_calling_template
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: $/actions/checkout
         with:
-          persist-credentials: false
           fetch-depth: 0
       - name: Validate profile
         id: validate_profile
@@ -54,10 +53,10 @@ jobs:
           esac
       - name: Set up uv
         id: set_up_uv
-        uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        uses: $/actions/setup-uv
         with:
-          version: latest-known
-          enable-cache: false
+          cache: 'false'
+          python-version: ''
       - name: Test template contracts
         id: test_template_contracts
         env:

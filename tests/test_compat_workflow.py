@@ -16,7 +16,7 @@ def test_only_reusable_no_publish_permissions():
 def test_implementation_pinned_to_called_workflow_commit():
     d = load(".github/workflows/python-compat.yml")
     steps = d["jobs"]["probe"]["steps"]
-    assert steps[0]["with"]["persist-credentials"] == "false"
+    assert steps[0]["uses"] == "$/actions/checkout"
     assert steps[1]["with"]["repository"] == "${{ job.workflow_repository }}"
     assert steps[1]["with"]["ref"] == "${{ job.workflow_sha }}"
     assert any("compat_probe.py" in s.get("run","") for s in steps)

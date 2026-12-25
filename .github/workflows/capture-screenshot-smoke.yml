@@ -26,9 +26,7 @@ jobs:
       matrix:
         runner: [windows-2022, windows-2025, windows-latest]
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      - uses: $/actions/checkout
       - name: Install WinApp CLI
         uses: microsoft/setup-WinAppCli@9288bd0729bd3f71e2ed1b9eb247dc91470b824e # v0.3.0
         with:

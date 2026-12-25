@@ -22,9 +22,8 @@ jobs:
       changes: ${{ steps.changed.outputs.changes || '[]' }}
       full: ${{ steps.changed.outcome != 'success' || steps.changed.outputs.changes == '' || github.event_name == 'workflow_dispatch' }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: $/actions/checkout
         with:
-          persist-credentials: false
           fetch-depth: 0
       - name: Detect changed components
         id: changed

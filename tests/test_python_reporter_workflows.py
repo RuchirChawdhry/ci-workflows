@@ -1,5 +1,4 @@
 """Contract checks for reusable pytest CI, Ruff and reporter evidence workflows."""
-import json
 from pathlib import Path
 
 import yaml
@@ -12,23 +11,25 @@ def load(name):
     return yaml.load((ROOT / ".github/workflows" / (name + ".yml")).read_text(), Loader=yaml.BaseLoader)
 
 
-def test_matrix_uses_uv_groups_and_preserves_benchmarks():
-    workflow = load("python-pytest-matrix")
+def test_pytest_merged_workflow_uses_uv_groups_and_preserves_benchmarks():
+    workflow = load("python-pytest")
     inputs = workflow["on"]["workflow_call"]["inputs"]
-    assert json.loads(inputs["matrix-json"]["default"]) == [
-        {"python": "3.10", "pytest": "8"},
-        {"python": "3.13", "pytest": "8"},
-        {"python": "3.13", "pytest": "9"},
-    ]
+    # matrix-json is optional; empty string means single run
+    assert inputs["matrix-json"]["default"] == ""
+    assert inputs["python-version"]["default"] == "3.13"
+    assert inputs["pytest-major"]["default"] == "9"
     job = workflow["jobs"]["tests"]
     assert job["runs-on"] == "ubuntu-slim"
     assert job["strategy"]["fail-fast"] == "false"
-    assert job["strategy"]["matrix"]["include"] == "${{ fromJSON(inputs.matrix-json) }}"
+    include = job["strategy"]["matrix"]["include"]
+    assert "fromJSON(inputs.matrix-json)" in include
+    assert "inputs.python-version" in include
+    assert "inputs.pytest-major" in include
     commands = "\n".join(s.get("run", "") for s in job["steps"])
     assert 'sync_args=(--python "$PYTHON_VERSION" --extra "$TEST_EXTRA")' in commands
     assert 'sync_args+=(--group "pytest-$PYTEST_MAJOR")' in commands
     assert 'uv sync "${sync_args[@]}"' in commands
-    assert inputs["use-pytest-group"]["default"] == "true"
+    assert inputs["use-pytest-group"]["default"] == "false"
     assert "SpecifierSet" in commands
     assert "uv pip" not in commands
     assert "EXPECTED_PYTEST" in commands and "EXPECTED_PYTHON" in commands

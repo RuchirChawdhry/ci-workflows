@@ -1,0 +1,36 @@
+name: Checkout repository
+description: Checkout with persist-credentials disabled by default. Single SHA pin for the entire repository.
+
+inputs:
+  repository:
+    description: Repository to checkout (owner/name); defaults to the current repository
+    required: false
+    default: ''
+  ref:
+    description: Branch, tag, or SHA to checkout
+    required: false
+    default: ''
+  path:
+    description: Relative path to checkout into
+    required: false
+    default: ''
+  fetch-depth:
+    description: Number of commits to fetch; 0 fetches all history
+    required: false
+    default: '1'
+  persist-credentials:
+    description: Persist GITHUB_TOKEN in git config; set true only when the job pushes
+    required: false
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        repository: ${{ inputs.repository }}
+        ref: ${{ inputs.ref }}
+        path: ${{ inputs.path }}
+        fetch-depth: ${{ inputs.fetch-depth }}
+        persist-credentials: ${{ inputs.persist-credentials }}

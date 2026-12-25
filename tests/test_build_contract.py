@@ -59,6 +59,6 @@ def test_python_toolchain_is_intentionally_uv_only():
     workflow = load('.github/workflows/python-build.yml')
     action = load('actions/test-python-cli/action.yml')
     steps = workflow['jobs']['build']['steps']
-    assert any('astral-sh/setup-uv@' in step.get('uses', '') for step in steps)
+    assert any('$/actions/setup-uv' in step.get('uses', '') for step in steps)
     assert any('uv build' in step.get('run', '') for step in steps)
     assert all('uv pip install' in step.get('run', '') for step in action['runs']['steps'])

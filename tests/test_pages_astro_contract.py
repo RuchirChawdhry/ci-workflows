@@ -26,8 +26,7 @@ def test_build_uses_pinned_official_astro_action_and_read_only_checkout():
     build = wf['jobs']['build']
     assert build['permissions'] == {'contents': 'read'}
     steps = build['steps']
-    assert steps[0]['uses'].startswith('actions/checkout@')
-    assert steps[0]['with']['persist-credentials'] == 'false'
+    assert steps[0]['uses'] == '$/actions/checkout'
     astro = next(s for s in steps if s.get('name') == 'Build Astro and upload Pages artifact')
     assert astro['uses'].startswith('withastro/action@')
     assert astro['with']['path'] == '${{ inputs.site-path }}'
