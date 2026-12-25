@@ -66,7 +66,6 @@ outputs:
   hwnd:
     description: Captured or explicitly targeted window handle in decimal, empty when targeting only a PID
     value: ${{ steps.capture.outputs.hwnd }}
-
   tree-path:
     description: Absolute consolidated JSON evidence path (tree, menus and control records), or empty
     value: ${{ steps.capture.outputs.tree-path }}
@@ -76,7 +75,6 @@ outputs:
   controls-path:
     description: Absolute directory of individual control PNGs, or empty
     value: ${{ steps.capture.outputs.controls-path }}
-
 runs:
   using: composite
   steps:

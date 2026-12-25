@@ -12,9 +12,8 @@ param(
     [string[]]$ControlSelectors = @()
 )
 $ErrorActionPreference = 'Stop'
-$stem = Join-Path ([IO.Path]::GetDirectoryName($Output)) ([IO.Path]::GetFileNameWithoutExtension($Output))
+$stem = Join-Path (Split-Path -Parent $Output) (Split-Path -LeafBase $Output)
 $app = "$AppProcessId"
-$utf8 = [Text.UTF8Encoding]::new($false)
 $previousWorkflow = $env:WINAPP_UI_WORKFLOW_ID
 $ownsWorkflow = [string]::IsNullOrWhiteSpace($previousWorkflow)
 if ($ownsWorkflow) { $env:WINAPP_UI_WORKFLOW_ID = 'central-ci-screenshot-' + [Guid]::NewGuid().ToString('N') }
@@ -61,14 +60,14 @@ function Test-Truncated($snapshot) {
 
 # A successful image must decode as PNG. Do not leave a partial artifact on error.
 function Save-EvidenceImage([string]$file, [string[]]$target) {
-    $temp = Join-Path ([IO.Path]::GetDirectoryName($file)) ('.capture-' + [Guid]::NewGuid().ToString('N') + '.png')
+    $temp = Join-Path (Split-Path -Parent $file) ('.capture-' + [Guid]::NewGuid().ToString('N') + '.png')
     try {
         & $WinApp ui screenshot @target --output $temp | Out-Host
         if ($LASTEXITCODE -ne 0) { throw "WinApp element or application screenshot failed (exit $LASTEXITCODE)" }
         & (Join-Path $PSScriptRoot 'verify-image.ps1') -Path $temp
-        [IO.File]::Move($temp, $file, $true)
+        Move-Item -Path $temp -Destination $file -Force
     } finally {
-        if ([IO.File]::Exists($temp)) { [IO.File]::Delete($temp) }
+        if (Test-Path -Path $temp -PathType Leaf) { Remove-Item -Path $temp -Force }
     }
 }
 
@@ -86,7 +85,7 @@ function Get-VisibleNodes($snapshot) {
     }
 }
 function Get-RelativeImage([string]$path) {
-    return [IO.Path]::GetRelativePath([IO.Path]::GetDirectoryName($Output), $path).Replace('\', '/')
+    return [IO.Path]::GetRelativePath((Split-Path -Parent $Output), $path).Replace('\', '/')
 }
 function Capture-Controls($snapshot, [string]$state, [string[]]$excludeKeys = @()) {
     $all = @(Get-AllNodes $snapshot)
@@ -266,12 +265,12 @@ try {
         if ($CaptureMenus) { $menuDirectory }
         if ($CaptureControls) { $controlsDirectory }
     )) {
-        if ([IO.Directory]::Exists($directory) -or [IO.File]::Exists($directory)) {
+        if (Test-Path -Path $directory) {
             throw "Evidence directory already exists: $directory; choose a fresh output stem"
         }
     }
-    if ($CaptureMenus) { [IO.Directory]::CreateDirectory($menuDirectory) | Out-Null }
-    if ($CaptureControls) { [IO.Directory]::CreateDirectory($controlsDirectory) | Out-Null }
+    if ($CaptureMenus) { New-Item -ItemType Directory -Path $menuDirectory -Force | Out-Null }
+    if ($CaptureControls) { New-Item -ItemType Directory -Path $controlsDirectory -Force | Out-Null }
     $initial = Read-Tree
     $snapshots['initial'] = $initial.Raw
     if (Test-Truncated $initial) {
@@ -305,7 +304,7 @@ try {
             $controlCoverage.UnmatchedSelectors = @($ControlSelectors | Where-Object { !$matchedSelectors.Contains($_) })
             if ($controlCoverage.UnmatchedSelectors.Count -gt 0) { Write-Warning 'One or more requested controls were not discovered' }
             $report = [ordered]@{
-                schemaVersion = 1; processId = $AppProcessId; applicationImage = [IO.Path]::GetFileName($Output)
+                schemaVersion = 1; processId = $AppProcessId; applicationImage = Split-Path -Leaf $Output
                 treeDepth = $TreeDepth; menuDepth = $MenuDepth; menuLimit = $MenuLimit; controlLimit = $ControlLimit
                 requestedTree = $CaptureTree; requestedMenus = $CaptureMenus; requestedControls = $CaptureControls
                 controlSelectors = @($ControlSelectors); coverage = $coverage; controlCoverage = $controlCoverage
@@ -327,10 +326,10 @@ try {
             [void]$json.Append('}}')
             $tempJson = "$treePath.tmp-" + [Guid]::NewGuid().ToString('N')
             try {
-                [IO.File]::WriteAllText($tempJson, $json.ToString(), $utf8)
-                [IO.File]::Move($tempJson, $treePath, $true)
+                $json.ToString() | Out-File -FilePath $tempJson -Encoding utf8 -NoNewline
+                Move-Item -Path $tempJson -Destination $treePath -Force
             } finally {
-                if ([IO.File]::Exists($tempJson)) { [IO.File]::Delete($tempJson) }
+                if (Test-Path -Path $tempJson -PathType Leaf) { Remove-Item -Path $tempJson -Force }
             }
             "tree-path=$treePath" >> $env:GITHUB_OUTPUT
             if ($CaptureMenus) { "menus-path=$menuDirectory" >> $env:GITHUB_OUTPUT }

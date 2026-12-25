@@ -22,11 +22,11 @@ $controlSelectors = @($env:CONTROL_SELECTORS -split '\r?\n' | ForEach-Object { $
 if ([string]::IsNullOrWhiteSpace($env:CAPTURE_OUTPUT) -or $env:CAPTURE_OUTPUT -match '[\r\n]') {
     throw 'output must be a nonempty PNG path without line breaks'
 }
-$output = [IO.Path]::GetFullPath($env:CAPTURE_OUTPUT, $env:GITHUB_WORKSPACE)
-if ([IO.Path]::GetExtension($output) -ine '.png') { throw 'output must end in .png' }
-$parent = [IO.Path]::GetDirectoryName($output)
-[IO.Directory]::CreateDirectory($parent) | Out-Null
-if ([IO.Directory]::Exists($output)) { throw 'output is an existing directory' }
+$output = Join-Path $env:GITHUB_WORKSPACE $env:CAPTURE_OUTPUT
+if ((Split-Path -Leaf $output) -notlike '*.png') { throw 'output must end in .png' }
+$parent = Split-Path -Parent $output
+New-Item -ItemType Directory -Path $parent -Force | Out-Null
+if (Test-Path -Path $output -PathType Container) { throw 'output is an existing directory' }
 $temporary = Join-Path $parent ('.winapp-' + [Guid]::NewGuid().ToString('N') + '.png')
 $winapp = (Get-Command winapp -CommandType Application -ErrorAction Stop).Source
 
@@ -105,15 +105,15 @@ try {
         & $winapp ui screenshot -w $handle --capture-screen --output $temporary
     }
     if ($LASTEXITCODE -ne 0) { throw "WinApp screenshot failed (exit $LASTEXITCODE)" }
-    if (![IO.File]::Exists($temporary)) { throw 'WinApp did not produce a PNG' }
+    if (!(Test-Path -Path $temporary -PathType Leaf)) { throw 'WinApp did not produce a PNG' }
 
     & (Join-Path $PSScriptRoot 'verify-image.ps1') -Path $temporary
-    [IO.File]::Move($temporary, $output, $true)
+    Move-Item -Path $temporary -Destination $output -Force
     "path=$output" >> $env:GITHUB_OUTPUT
     "hwnd=$handle" >> $env:GITHUB_OUTPUT
     if ($env:CAPTURE_TREE -ceq 'true' -or $env:CAPTURE_MENUS -ceq 'true' -or $env:CAPTURE_CONTROLS -ceq 'true') {
         & (Join-Path $PSScriptRoot 'capture-details.ps1') -WinApp $winapp -AppProcessId $appProcessId -Output $output -TreeDepth $treeDepth -MenuDepth $menuDepth -MenuLimit $menuLimit -CaptureTree ($env:CAPTURE_TREE -ceq 'true') -CaptureMenus ($env:CAPTURE_MENUS -ceq 'true') -CaptureControls ($env:CAPTURE_CONTROLS -ceq 'true') -ControlLimit $controlLimit -ControlSelectors $controlSelectors
     }
 } finally {
-    if ([IO.File]::Exists($temporary)) { [IO.File]::Delete($temporary) }
+    if (Test-Path -Path $temporary -PathType Leaf) { Remove-Item -Path $temporary -Force }
 }

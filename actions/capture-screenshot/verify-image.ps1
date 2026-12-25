@@ -4,8 +4,8 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $magick = (Get-Command magick -CommandType Application -ErrorAction Stop).Source
-$absolute = [IO.Path]::GetFullPath($Path)
-if (![IO.File]::Exists($absolute)) { throw "Screenshot missing: $absolute" }
+if (!(Test-Path -Path $Path -PathType Leaf)) { throw "Screenshot missing: $Path" }
+$absolute = (Resolve-Path $Path).Path
 
 # Let ImageMagick decode and analyze the image: no custom pixel sampling.
 $format = (& $magick identify -format '%m %w %h' $absolute | Out-String).Trim()
