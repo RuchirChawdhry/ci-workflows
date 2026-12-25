@@ -42,6 +42,30 @@ Python workflows intentionally use **uv** throughout. This is an opinionated too
 | Documentation | [GitHub Wiki publishing](docs/wiki-publish.md), [portfolio sitemap](docs/sitemap-index.md), [RSS feeds](docs/rss.md) |
 | Websites | [Astro GitHub Pages](docs/pages-astro.md), [PowerShell module documentation](docs/powershell-module-pages.md), protected deployment |
 
+## Composite actions
+
+| Action | Description | Docs |
+|---|---|---|
+| [capture-screenshot](actions/capture-screenshot/action.yml) | Capture foreground windows, accessibility trees, controls and menus via WinApp CLI | [README](actions/capture-screenshot/README.md) |
+| [checkout](actions/checkout/action.yml) | Checkout with `persist-credentials: false` by default; single SHA pin | — |
+| [csharp-ci](actions/csharp-ci/action.yml) | Install pinned .NET SDK, build, run VSTest, and pack NuGet packages | — |
+| [detect-changes](actions/detect-changes/action.yml) | Filter changed paths for selective CI using dorny/paths-filter | — |
+| [homebrew-formula](actions/homebrew-formula/action.yml) | Generate exact-checksum Homebrew formulas from tested macOS archives | — |
+| [homebrew-test](actions/homebrew-test/action.yml) | Validate brew install and CLI from an isolated local tap | — |
+| [package-promotion](actions/package-promotion/action.yml) | Resolve public GitHub releases and produce Scoop/Homebrew package updates | — |
+| [powershell-checks](actions/powershell-checks/action.yml) | PSScriptAnalyzer, Pester, and syntax validation for PowerShell | — |
+| [powershell-module-build](actions/powershell-module-build/action.yml) | Stage, ZIP, and verify PowerShell module imports and exports | — |
+| [publish-release](actions/publish-release/action.yml) | Verify release assets and create GitHub Releases with checksums | — |
+| [python-checks](actions/python-checks/action.yml) | Opinionated uv-only Python lint, format, test, and CLI smoke checks | — |
+| [scoop-manifest](actions/scoop-manifest/action.yml) | Generate portable Scoop manifests from tested Windows executables | — |
+| [scoop-test](actions/scoop-test/action.yml) | Install and exercise Scoop apps from a temporary local HTTP source | — |
+| [setup-node](actions/setup-node/action.yml) | Set up Node with lockfile-selected package manager and caching | — |
+| [setup-task](actions/setup-task/action.yml) | Install pinned Go Task binary on Linux or Windows | [README](actions/setup-task/README.md) |
+| [setup-uv](actions/setup-uv/action.yml) | Install latest uv with pinned Python 3.14.7 and consistent caching | — |
+| [setup-yq](actions/setup-yq/action.yml) | Install exact yq binary with SHA-256 verification | — |
+| [test-python-cli](actions/test-python-cli/action.yml) | Install a built wheel into a clean uv environment and test the CLI | — |
+| [upload-evidence](actions/upload-evidence/action.yml) | Upload build artifacts with consistent retention and provenance | — |
+
 ## Getting started
 
 Choose what fits your project:
