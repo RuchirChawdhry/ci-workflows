@@ -1,0 +1,91 @@
+name: Windows screenshots
+description: Install ScreenOx from NuGet, execute a screenshot scenario, upload evidence and optionally open a screenshot-only PR.
+inputs:
+  capture-command:
+    description: Trusted PowerShell command that runs the app and writes PNGs beneath SCREENSHOT_DIR
+    required: true
+  pull-request:
+    description: Open a PR for changed PNGs when capturing the current default-branch revision
+    required: false
+    default: 'true'
+  dir-name:
+    description: Screenshot directory name (one folder, optional trailing slash)
+    required: false
+    default: screenshots/
+  dir-location:
+    description: Parent directory relative to the repository root
+    required: false
+    default: ./
+  pr-token:
+    description: Optional dedicated token with Contents and Pull requests write; defaults to github.token
+    required: false
+    default: ''
+  artifact-name:
+    description: Name of uploaded capture evidence; unique per action invocation
+    required: false
+    default: screenshots
+outputs:
+  path:
+    description: Absolute destination directory containing validated PNGs
+    value: ${{ steps.prepare.outputs.destination }}
+  pr-url:
+    description: URL of the created PR, empty if disabled, unchanged or non-default revision
+    value: ${{ steps.publish.outputs.pr-url }}
+  artifact-id:
+    description: Uploaded evidence artifact ID
+    value: ${{ steps.evidence.outputs.artifact-id }}
+runs:
+  using: composite
+  steps:
+    - name: Prepare fresh screenshot staging directory
+      id: prepare
+      shell: pwsh
+      env:
+        DIR_NAME: ${{ inputs.dir-name }}
+        DIR_LOCATION: ${{ inputs.dir-location }}
+        CREATE_PR: ${{ inputs.pull-request }}
+      run: |
+        & (Join-Path $env:GITHUB_ACTION_PATH 'prepare.ps1')
+    - name: Install ScreenOx from NuGet
+      shell: pwsh
+      run: |
+        & (Join-Path $env:GITHUB_ACTION_PATH '../capture-screenshot/install-screenox.ps1')
+    - name: Run screenshot scenarios
+      shell: pwsh
+      env:
+        CAPTURE_COMMAND: ${{ inputs.capture-command }}
+        SCREENSHOT_DIR: ${{ steps.prepare.outputs.staging }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $PSNativeCommandUseErrorActionPreference = $true
+        Set-Location -LiteralPath $env:GITHUB_WORKSPACE
+        & ([scriptblock]::Create($env:CAPTURE_COMMAND))
+        if ($LASTEXITCODE) { throw "Screenshot command failed ($LASTEXITCODE)" }
+    - name: Validate and copy fresh PNGs
+      shell: pwsh
+      env:
+        STAGING: ${{ steps.prepare.outputs.staging }}
+        DESTINATION: ${{ steps.prepare.outputs.destination }}
+      run: |
+        & (Join-Path $env:GITHUB_ACTION_PATH 'collect.ps1')
+    - name: Upload screenshots and diagnostic evidence
+      id: evidence
+      if: always() && steps.prepare.outputs.staging != ''
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ steps.prepare.outputs.staging }}/
+        if-no-files-found: warn
+        retention-days: 14
+        compression-level: 0
+    - name: Open screenshot update PR
+      if: success() && inputs.pull-request == 'true'
+      id: publish
+      shell: pwsh
+      env:
+        GH_TOKEN: ${{ inputs.pr-token || github.token }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        STAGING: ${{ steps.prepare.outputs.staging }}
+        DESTINATION: ${{ steps.prepare.outputs.destination }}
+      run: |
+        & (Join-Path $env:GITHUB_ACTION_PATH 'publish.ps1')
