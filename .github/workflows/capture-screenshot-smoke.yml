@@ -135,7 +135,15 @@ jobs:
           foreach ($c in $controls) {
             if (!(Test-Path -LiteralPath (Join-Path $root $c.image))) { throw "Missing individual control PNG: $($c.image)" }
           }
-          Write-Host "Captured $($controls.Count) Notepad controls; $(@($e.menus).Count) menus attempted"
+          $menus = @($e.menus | Where-Object { $_.status -eq 'captured' })
+          if (!$menus.Count) { throw 'No Notepad menu states captured' }
+          foreach ($menu in $menus) {
+            if (!(Test-Path -LiteralPath (Join-Path $root $menu.applicationImage))) { throw 'Missing menu state image' }
+            foreach ($image in $menu.menuImages) {
+              if (!(Test-Path -LiteralPath (Join-Path $root $image))) { throw 'Missing popup menu image' }
+            }
+          }
+          Write-Host "Captured $($controls.Count) Notepad controls; $($menus.Count) menu states"
       - name: Upload screenshot evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

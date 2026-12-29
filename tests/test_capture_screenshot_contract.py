@@ -63,6 +63,7 @@ def test_optional_control_and_menu_capture():
     source = (ROOT / "actions/capture-screenshot/capture-details.ps1").read_text()
     assert "ui screenshot" not in source
     assert "Get-ScreenOxMenuFrame" in source
+    assert "GetCaptureBounds($hwnd)" in source
     assert "Save-ScreenOxCrop" in source
     assert "Get-ScreenOxFrame" in source
     assert "Split-Path -LeafBase $Output" in source

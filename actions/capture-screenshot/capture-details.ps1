@@ -206,11 +206,24 @@ function Explore-Menus([object[]]$candidates, [string[]]$ancestors, [int]$level)
             $imageName = "$prefix.png"
             # Expanded menus can be separate popup surfaces. This opt-in state uses
             # ScreenOx's explicit desktop command, guarded to the app's foreground.
-            $menuFrame = Get-ScreenOxMenuFrame $ScreenOx $AppProcessId $CaptureDirectory
-            $windowFrames = @(foreach ($window in $open.Tree.windows) {
-                Get-ScreenOxFrame $ScreenOx ([string]$window.hwnd) $CaptureDirectory
+            # Some popup HWNDs are titleless and intentionally excluded from
+            # ScreenOx's window query. Use native bounds, not a second WGC capture,
+            # since the menu pixels come from the explicit desktop frame.
+            $windowBounds = @(foreach ($window in $open.Tree.windows) {
+                $h = [string]$window.hwnd
+                $value = if ($h -match '^0x[0-9a-f]+$') { [Convert]::ToInt64($h.Substring(2), 16) } else { [long]$h }
+                $hwnd = [IntPtr]::new($value)
+                [uint32]$owner = 0
+                [void][CentralCiForeground]::GetWindowThreadProcessId($hwnd, [ref]$owner)
+                if ($owner -ne $AppProcessId -or ![CentralCiForeground]::IsWindowVisible($hwnd)) { continue }
+                $r = [CentralCiForeground]::GetCaptureBounds($hwnd)
+                if ($r.Right -gt $r.Left -and $r.Bottom -gt $r.Top) {
+                    [pscustomobject]@{ x = $r.Left; y = $r.Top; width = $r.Right - $r.Left; height = $r.Bottom - $r.Top }
+                }
             })
-            $bounds = @($windowFrames | ForEach-Object Rect) + @($new | ForEach-Object Node)
+            if (!$windowBounds.Count) { throw 'No visible application window bounds for menu capture' }
+            $bounds = $windowBounds + @($new | ForEach-Object Node)
+            $menuFrame = Get-ScreenOxMenuFrame $ScreenOx $AppProcessId $CaptureDirectory
             Save-EvidenceImage (Join-Path $menuDirectory $imageName) $menuFrame (Get-UnionBounds $bounds)
             $entry.applicationImage = Get-RelativeImage (Join-Path $menuDirectory $imageName)
             # Capture the exposed Menu container itself as well, including popup bounds,
