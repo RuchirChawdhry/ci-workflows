@@ -35,6 +35,8 @@ def test_site_caller_uses_our_own_reusable_workflow():
     job = wf["jobs"]["website"]
     assert job["uses"] == "./.github/workflows/pages-astro.yml"
     assert job["with"]["site-path"] == "website"
+    assert job["with"]["pinterest"] == "true"
+    assert wf["on"]["schedule"]
     assert job["with"]["publish"] == (
         "${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}"
     )
@@ -69,3 +71,16 @@ def test_site_has_share_metadata_and_accessible_navigation():
     assert 'id="how-it-works"' in page
     assert 'id="principles"' in page
     assert 'prefers-reduced-motion' in (SITE / "src/styles/global.css").read_text()
+
+
+def test_site_pinterest_manifest_references_existing_art_and_docs():
+    manifest = json.loads((SITE / "pinterest.json").read_text())
+    assert len(manifest["items"]) == 3
+    assert {item["card"]["type"] for item in manifest["items"]} == {"showcase", "feature"}
+    assert len({item["id"] for item in manifest["items"]}) == 3
+    for item in manifest["items"]:
+        for screenshot in item["card"]["screenshots"]:
+            assert (ROOT / screenshot).is_file()
+        if item["link"] != "./":
+            assert (SITE / "src/content/docs" / (item["link"].rstrip("/") + ".md")).is_file()
+    assert (SITE / "src/content/docs" / (manifest["auto_releases"]["link"].rstrip("/") + ".md")).is_file()

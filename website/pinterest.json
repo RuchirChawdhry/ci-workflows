@@ -1,0 +1,63 @@
+{
+  "title": "ci-workflows — reusable GitHub Actions",
+  "description": "Original visual recipes for reusable CI/CD automation, GitHub Actions, quality gates and release snapshots.",
+  "brand": {
+    "name": "ci-workflows",
+    "accent": "#59E8D2"
+  },
+  "items": [
+    {
+      "id": "ci-workflows-toolkit",
+      "title": "Reusable GitHub Actions for every project",
+      "description": "Reduce duplicated CI/CD YAML with reusable workflows and composite actions for Python, Node.js, PowerShell, packaging and GitHub Pages.",
+      "link": "./",
+      "published_at": "2026-12-29T09:08:00Z",
+      "card": {
+        "type": "showcase",
+        "screenshots": [
+          "website/pinterest-art/toolkit.png"
+        ],
+        "headline": "Less YAML. More building.",
+        "caption": "Centralized automation. Your project stays in control."
+      }
+    },
+    {
+      "id": "ci-workflows-python-cli",
+      "title": "Python CLI quality gates with uv, Ruff and pytest",
+      "description": "A reusable Python CLI workflow to install dependencies, lint, validate formatting, test and optionally smoke-test the installed executable.",
+      "link": "docs/workflows/python-cli/",
+      "published_at": "2026-12-29T09:08:00Z",
+      "card": {
+        "type": "feature",
+        "screenshots": [
+          "website/pinterest-art/python-cli.png"
+        ],
+        "headline": "One Python CLI quality gate",
+        "caption": "A practical uv-powered pipeline for Python projects."
+      }
+    },
+    {
+      "id": "ci-workflows-building-blocks",
+      "title": "GitHub reusable workflows vs composite actions",
+      "description": "Understand when to call a reusable workflow as a job and when to use a composite action inside an existing job.",
+      "link": "docs/concepts/composite-actions/",
+      "published_at": "2026-12-29T09:08:00Z",
+      "card": {
+        "type": "feature",
+        "screenshots": [
+          "website/pinterest-art/composite-actions.png"
+        ],
+        "headline": "Choose the right CI building block",
+        "caption": "Complete workflow or shared step sequence: reuse what works."
+      }
+    }
+  ],
+  "auto_releases": {
+    "link": "docs/releases/",
+    "screenshots": [
+      "website/pinterest-art/toolkit.png"
+    ],
+    "limit": 5,
+    "since": "2026-12-27T00:00:00Z"
+  }
+}

@@ -14,6 +14,8 @@ on:
       - '.github/workflows/website.yml'
       - '.github/workflows/pages-astro.yml'
   workflow_dispatch:
+  schedule:
+    - cron: '29 5 * * *'
 
 permissions:
   contents: read
@@ -30,4 +32,5 @@ jobs:
     with:
       site-path: website
       package-manager: npm
+      pinterest: true
       publish: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
