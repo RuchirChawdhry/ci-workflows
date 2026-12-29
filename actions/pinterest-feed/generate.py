@@ -131,6 +131,7 @@ def main():
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--site-url", default="")
+    parser.add_argument("--repository", default=os.getenv("GITHUB_REPOSITORY", ""), help="GitHub owner/repo (defaults to Actions context)")
     parser.add_argument("--site-dir", type=Path)
     parser.add_argument("--limit", type=int, default=100)
     args = parser.parse_args()
@@ -144,8 +145,8 @@ def main():
         isinstance(item, dict) and "card" in item for item in manifest.get("items", [])
     ):
         from cards import prepare
-        manifest, generated = prepare(manifest, Path.cwd(), args.output.parent)
-    generate(manifest, args.site_url or default_site(os.environ["GITHUB_REPOSITORY"]),
+        manifest, generated = prepare(manifest, Path.cwd(), args.output.parent, repository=args.repository)
+    generate(manifest, args.site_url or default_site(args.repository),
              args.output, limit=args.limit, site_dir=args.site_dir, generated_ids=generated)
 
 
