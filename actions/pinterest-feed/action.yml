@@ -19,6 +19,12 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Set up uv
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        version: latest-known
+        enable-cache: false
+        require-checksums: true
     - name: Generate and validate Pinterest feed
       shell: bash
       env:
@@ -26,9 +32,10 @@ runs:
         OUTPUT_PATH: ${{ inputs.output-path }}
         SITE_URL: ${{ inputs.site-url }}
         SITE_DIR: ${{ inputs.site-dir }}
+        GH_TOKEN: ${{ github.token }}
         LIMIT: ${{ inputs.limit }}
       run: |
         set -euo pipefail
         args=()
         if [[ -n "$SITE_DIR" ]]; then args+=(--site-dir "$SITE_DIR"); fi
-        python3 "$GITHUB_ACTION_PATH/generate.py" --manifest "$MANIFEST_PATH" --output "$OUTPUT_PATH" --site-url "$SITE_URL" --limit "$LIMIT" "${args[@]}"
+        uv run --no-project --with-requirements "$GITHUB_ACTION_PATH/requirements.txt" python "$GITHUB_ACTION_PATH/generate.py" --manifest "$MANIFEST_PATH" --output "$OUTPUT_PATH" --site-url "$SITE_URL" --limit "$LIMIT" "${args[@]}"

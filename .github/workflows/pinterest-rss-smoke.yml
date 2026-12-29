@@ -7,6 +7,8 @@ on:
       - .github/workflows/pinterest-rss*.yml
       - tests/test_pinterest_feed.py
       - tests/fixtures/pinterest.json
+      - tests/fixtures/pinterest-cards.json
+      - tests/test_pinterest_cards.py
   push:
     branches: [main]
     paths:
@@ -14,6 +16,8 @@ on:
       - .github/workflows/pinterest-rss*.yml
       - tests/test_pinterest_feed.py
       - tests/fixtures/pinterest.json
+      - tests/fixtures/pinterest-cards.json
+      - tests/test_pinterest_cards.py
   workflow_dispatch:
 
 permissions:
@@ -23,5 +27,5 @@ jobs:
   generate:
     uses: ./.github/workflows/pinterest-rss.yml
     with:
-      manifest-path: tests/fixtures/pinterest.json
+      manifest-path: tests/fixtures/pinterest-cards.json
       site-dir: .

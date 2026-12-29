@@ -67,7 +67,7 @@ def validate_image(root, image):
         raise ValueError(f"Invalid PNG/JPEG signature: {image}")
 
 
-def generate(manifest, base, output, *, limit=100, site_dir=None):
+def generate(manifest, base, output, *, limit=100, site_dir=None, generated_ids=()):
     base = site_base(base)
     if not 1 <= limit <= 1000:
         raise ValueError("limit must be in 1..1000")
@@ -90,7 +90,9 @@ def generate(manifest, base, output, *, limit=100, site_dir=None):
         if image in images:
             raise ValueError(f"Duplicate image path: {image}")
         images.add(image)
-        if site_dir is not None:
+        if ident in generated_ids:
+            validate_image(output.parent, image)
+        elif site_dir is not None:
             validate_image(site_dir, image)
         link = relative(field(item, "link", 2048))
         stamp = datetime.fromisoformat(field(item, "published_at", 40).replace("Z", "+00:00"))
@@ -137,8 +139,14 @@ def main():
     manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
     if not isinstance(manifest, dict):
         parser.error("Manifest must be an object")
+    generated = ()
+    if manifest.get("auto_releases") is not None or any(
+        isinstance(item, dict) and "card" in item for item in manifest.get("items", [])
+    ):
+        from cards import prepare
+        manifest, generated = prepare(manifest, Path.cwd(), args.output.parent)
     generate(manifest, args.site_url or default_site(os.environ["GITHUB_REPOSITORY"]),
-             args.output, limit=args.limit, site_dir=args.site_dir)
+             args.output, limit=args.limit, site_dir=args.site_dir, generated_ids=generated)
 
 
 if __name__ == "__main__":

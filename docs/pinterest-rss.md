@@ -23,7 +23,53 @@ Create `website/pinterest.json`:
 }
 ```
 
-Use unique, persistent IDs and original images (prefer portrait 2:3 PNG/JPEG graphics). Paths are relative to the project's published website base; for the homepage use `./`. Put the images in the website's public asset directory. Keep descriptions meaningful, use timezone-qualified ISO timestamps, and preserve IDs and timestamps for already published entries. Do not republish unchanged content with new IDs. Only include items intended for public distribution.
+Use unique, persistent IDs and original images (prefer portrait 2:3 PNG/JPEG graphics). A manual `image` entry remains supported. Paths are relative to the project's published website base; for the homepage use `./`. Put the images in the website's public asset directory. Keep descriptions meaningful, use timezone-qualified ISO timestamps, and preserve IDs and timestamps for already published entries. Do not republish unchanged content with new IDs. Only include items intended for public distribution.
+
+## Automatic branded cards
+
+To generate imagery instead of providing a finished image, replace an item's `image` with a `card` object. The central action renders actual repository screenshot PNGs/JPEGs with three different 1000 × 1500 portrait compositions. It keeps the whole screenshot visible (no crop), uses a single pinned Pillow renderer and bundles the generated PNGs alongside the feed. No AI image generation or Pinterest credentials are needed.
+
+Set the top-level brand once:
+
+```json
+"brand": { "name": "FluentX", "accent": "#62B8FF" }
+```
+
+For each Pin, choose a card type and provide screenshot paths relative to the **repository**, not the website:
+
+| Type | Required card properties | Optional |
+|---|---|---|
+| `showcase` | `type`, `screenshots` (1–2) | `headline`, `caption` |
+| `feature` | `type`, `screenshots` (1) | `headline`, `caption`, `detail` |
+| `release` | `type`, `screenshots` (1), `version`, `highlights` (1–3) | `headline` |
+
+```json
+"card": {
+  "type": "showcase",
+  "screenshots": ["screenshots/gallery/wpf/overview.png"],
+  "headline": "Build polished Windows UIs",
+  "caption": "Native WPF and WinUI 3 controls"
+}
+```
+
+For a feature spotlight, optionally set `detail: [0, 0, 1, 0.2]` (normalized left/top/right/bottom) to show an enlarged detail below the original full screenshot. The original view is preserved.
+
+Each generated image is written at `pins/generated/<id>.png` beside the feed; the RSS automatically references its public HTTPS URL. Use readable, concise text and original screenshots from ScreenOx. Keep IDs and timestamps stable; create new entries only for genuinely new features or releases. Rendered cards require no checked-in PNG copies beyond the source screenshots. Up to 100 cards can be rendered per build.
+
+### Automatic release announcements
+
+Optionally add this top-level configuration:
+
+```json
+"auto_releases": {
+  "link": "docs/releases/",
+  "screenshots": ["screenshots/gallery/wpf/overview.png"],
+  "limit": 5,
+  "since": "2026-12-29T00:00:00Z"
+}
+```
+
+The action fetches the caller's GitHub releases using the read-only GitHub token, excludes drafts and prereleases, uses the real publication date and stable release ID, and extracts up to three concise highlights from release notes. Set `link` to an existing public site page describing releases; the image must be an original repository asset. The optional `since` prevents flooding a new Pinterest board with older releases. Refresh the site's default-branch build on a schedule, or on a release-related source update. Existing release IDs remain stable even if the template is rebuilt. No release means no release announcement; do not fabricate one.
 
 ## Reusable workflow
 
@@ -37,7 +83,7 @@ jobs:
       limit: 100
 ```
 
-Artifact: `pinterest-feed` containing `pinterest.rss`. Download it into the existing static website build before uploading the Pages artifact. The workflow does not deploy Pages separately, create Pins or upload images to Pinterest. The site must serve the images and destination pages referenced in the feed.
+Artifact: `pinterest-feed` containing `pinterest.rss` and generated `pins/generated/*.png` (if configured). Download the entire artifact into the existing static website build before uploading the Pages artifact. The workflow does not deploy Pages separately, create Pins or upload images to Pinterest. The site must serve the images and destination pages referenced in the feed.
 
 ## Composite action
 
@@ -51,7 +97,7 @@ Use in a site's existing build job after checking out the project:
     site-dir: website/dist
 ```
 
-The default base is `https://OWNER.github.io/REPO/` (or the owner-site root for `OWNER.github.io`). Override `site-url` for a custom HTTPS domain. The generator verifies manifest fields, unique IDs and image paths, HTTPS same-site destinations, timezone-qualified dates, XML round-trip and optionally local image signatures. A failed validation prevents artifact upload. Use a reviewed commit SHA for production.
+The default base is `https://OWNER.github.io/REPO/` (or the owner-site root for `OWNER.github.io`). Override `site-url` for a custom HTTPS domain. The renderer validates image paths and signatures, verifies 1000 × 1500 output and fails on overflowing text. The generator verifies manifest fields, unique IDs and image paths, HTTPS same-site destinations, timezone-qualified dates, XML round-trip and optionally local image signatures. A failed validation prevents artifact upload. Use a reviewed commit SHA for production.
 
 ## Astro Pages integration
 
