@@ -34,7 +34,7 @@ Python workflows intentionally use **uv** throughout. This is an opinionated too
 | PowerShell | PSScriptAnalyzer, Pester, syntax validation |
 | CI infrastructure | [Selective CI, Node setup, caching, evidence, yq and release publishing](docs/central-ci-foundation.md) |
 | Go Task | [Pinned Task setup](actions/setup-task/README.md), Ubuntu and Windows runners |
-| GUI capture | [Foreground Windows screenshots](actions/capture-screenshot/README.md) with Microsoft WinApp CLI |
+| GUI capture | [Foreground Windows screenshots](actions/capture-screenshot/README.md) with ScreenOx (.NET 10) |
 | Packaging | Scoop, build artifacts, GitHub Releases |
 | Security | Actionlint, Zizmor, Semgrep |
 | Dependency maintenance | [Central Dependabot profiles, synchronization and guarded auto-merge](docs/dependabot.md) |
@@ -46,7 +46,7 @@ Python workflows intentionally use **uv** throughout. This is an opinionated too
 
 | Action | Description | Docs |
 |---|---|---|
-| [capture-screenshot](actions/capture-screenshot/action.yml) | Capture foreground windows, accessibility trees, controls and menus via WinApp CLI | [README](actions/capture-screenshot/README.md) |
+| [capture-screenshot](actions/capture-screenshot/action.yml) | Capture foreground windows, accessibility trees, controls and menus via ScreenOx (WinApp only for optional UIA interactions) | [README](actions/capture-screenshot/README.md) |
 | [checkout](actions/checkout/action.yml) | Checkout with `persist-credentials: false` by default; single SHA pin | — |
 | [csharp-ci](actions/csharp-ci/action.yml) | Install pinned .NET SDK, build, run VSTest, and pack NuGet packages | — |
 | [detect-changes](actions/detect-changes/action.yml) | Filter changed paths for selective CI using dorny/paths-filter | — |

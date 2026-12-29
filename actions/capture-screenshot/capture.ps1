@@ -22,13 +22,17 @@ $controlSelectors = @($env:CONTROL_SELECTORS -split '\r?\n' | ForEach-Object { $
 if ([string]::IsNullOrWhiteSpace($env:CAPTURE_OUTPUT) -or $env:CAPTURE_OUTPUT -match '[\r\n]') {
     throw 'output must be a nonempty PNG path without line breaks'
 }
-$output = Join-Path $env:GITHUB_WORKSPACE $env:CAPTURE_OUTPUT
+$output = [IO.Path]::GetFullPath($env:CAPTURE_OUTPUT, $env:GITHUB_WORKSPACE)
 if ((Split-Path -Leaf $output) -notlike '*.png') { throw 'output must end in .png' }
 $parent = Split-Path -Parent $output
 New-Item -ItemType Directory -Path $parent -Force | Out-Null
 if (Test-Path -Path $output -PathType Container) { throw 'output is an existing directory' }
-$temporary = Join-Path $parent ('.winapp-' + [Guid]::NewGuid().ToString('N') + '.png')
-$winapp = (Get-Command winapp -CommandType Application -ErrorAction Stop).Source
+$temporary = Join-Path $parent ('.screenox-' + [Guid]::NewGuid().ToString('N') + '.png')
+$screenox = (Get-Command screenox -CommandType Application -ErrorAction Stop).Source
+$needsDetails = $env:CAPTURE_TREE -ceq 'true' -or $env:CAPTURE_MENUS -ceq 'true' -or $env:CAPTURE_CONTROLS -ceq 'true'
+$winapp = if ($needsDetails -or $env:CAPTURE_MODE -ceq 'application') { (Get-Command winapp -CommandType Application -ErrorAction Stop).Source }
+$captureDirectory = Join-Path $env:RUNNER_TEMP ('central-screenox-capture-' + [Guid]::NewGuid().ToString('N'))
+. (Join-Path $PSScriptRoot 'screenox-capture.ps1')
 
 Add-Type -TypeDefinition @'
 using System;
@@ -38,6 +42,17 @@ public static class CentralCiForeground {
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
     [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hwnd);
+    [StructLayout(LayoutKind.Sequential)]
+    public struct RECT { public int Left, Top, Right, Bottom; }
+    [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out RECT rect, int size);
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
+    public static RECT GetCaptureBounds(IntPtr hwnd) {
+        RECT rect;
+        if (DwmGetWindowAttribute(hwnd, 9, out rect, Marshal.SizeOf<RECT>()) == 0
+            && rect.Right > rect.Left && rect.Bottom > rect.Top) return rect;
+        if (!GetWindowRect(hwnd, out rect)) throw new InvalidOperationException("Cannot resolve HWND bounds");
+        return rect;
+    }
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int maxCount);
 }
@@ -45,7 +60,7 @@ public static class CentralCiForeground {
 
 try {
     # Hosted CI may launch a GUI in a different desktop context. Explicit HWND
-    # capture uses WinApp's default WGC/PrintWindow path (no foreground requirement).
+    # capture uses ScreenOx's WGC path (no foreground requirement).
     $explicitHwnd = ![string]::IsNullOrWhiteSpace($env:TARGET_HWND)
     $explicitPid = ![string]::IsNullOrWhiteSpace($env:TARGET_PID)
     if ($explicitHwnd -and $env:TARGET_HWND -notmatch '^[1-9][0-9]{0,18}$') { throw 'window-hwnd must be a positive decimal window handle' }
@@ -97,23 +112,26 @@ try {
         throw 'Foreground changed before capture; no screenshot captured'
     }
     if ($env:CAPTURE_MODE -ceq 'application') {
-        & $winapp ui screenshot -a "$appProcessId" --output $temporary
-    } elseif ($explicitHwnd) {
-        # WGC/default capture can read a window that is not the calling step's foreground.
-        & $winapp ui screenshot -w $handle --output $temporary
+        $raw = (& $winapp ui inspect -a "$appProcessId" --depth 1 --json | Out-String)
+        if ($LASTEXITCODE -ne 0) { throw 'WinApp application window discovery failed' }
+        $windows = @((ConvertFrom-Json -InputObject $raw -Depth 100).windows | Where-Object { $_.hwnd })
+        if (!$windows.Count) { throw 'No application HWNDs discovered' }
+        $frames = @(foreach ($window in $windows) { Get-ScreenOxFrame $screenox ([string]$window.hwnd) $captureDirectory })
+        Save-ScreenOxApplication $frames $temporary
     } else {
-        & $winapp ui screenshot -w $handle --capture-screen --output $temporary
+        $frame = Get-ScreenOxFrame $screenox $handle $captureDirectory
+        Copy-Item -LiteralPath $frame.Path -Destination $temporary -Force
     }
-    if ($LASTEXITCODE -ne 0) { throw "WinApp screenshot failed (exit $LASTEXITCODE)" }
-    if (!(Test-Path -Path $temporary -PathType Leaf)) { throw 'WinApp did not produce a PNG' }
+    if (!(Test-Path -LiteralPath $temporary -PathType Leaf)) { throw 'ScreenOx did not produce a PNG' }
 
     & (Join-Path $PSScriptRoot 'verify-image.ps1') -Path $temporary
     Move-Item -Path $temporary -Destination $output -Force
     "path=$output" >> $env:GITHUB_OUTPUT
     "hwnd=$handle" >> $env:GITHUB_OUTPUT
-    if ($env:CAPTURE_TREE -ceq 'true' -or $env:CAPTURE_MENUS -ceq 'true' -or $env:CAPTURE_CONTROLS -ceq 'true') {
-        & (Join-Path $PSScriptRoot 'capture-details.ps1') -WinApp $winapp -AppProcessId $appProcessId -Output $output -TreeDepth $treeDepth -MenuDepth $menuDepth -MenuLimit $menuLimit -CaptureTree ($env:CAPTURE_TREE -ceq 'true') -CaptureMenus ($env:CAPTURE_MENUS -ceq 'true') -CaptureControls ($env:CAPTURE_CONTROLS -ceq 'true') -ControlLimit $controlLimit -ControlSelectors $controlSelectors
+    if ($needsDetails) {
+        & (Join-Path $PSScriptRoot 'capture-details.ps1') -WinApp $winapp -ScreenOx $screenox -CaptureDirectory $captureDirectory -AppProcessId $appProcessId -Output $output -TreeDepth $treeDepth -MenuDepth $menuDepth -MenuLimit $menuLimit -CaptureTree ($env:CAPTURE_TREE -ceq 'true') -CaptureMenus ($env:CAPTURE_MENUS -ceq 'true') -CaptureControls ($env:CAPTURE_CONTROLS -ceq 'true') -ControlLimit $controlLimit -ControlSelectors $controlSelectors
     }
 } finally {
+    if (Test-Path -LiteralPath $captureDirectory) { Remove-Item -LiteralPath $captureDirectory -Recurse -Force }
     if (Test-Path -Path $temporary -PathType Leaf) { Remove-Item -Path $temporary -Force }
 }

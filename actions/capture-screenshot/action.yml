@@ -1,5 +1,5 @@
 name: Capture foreground screenshot
-description: Capture a foreground window or its application, accessibility tree, individual controls and menus using Microsoft WinApp CLI.
+description: Capture a foreground window or its application, accessibility tree, individual controls and menus using ScreenOx; optional WinApp UIA inspection and menu interaction.
 
 inputs:
   output:
@@ -19,7 +19,7 @@ inputs:
     required: false
     default: ''
   capture-mode:
-    description: foreground (one visible window) or application (all WinApp-discovered process windows)
+    description: foreground (one visible window) or application (all UIA-discovered process windows)
     required: false
     default: foreground
   capture-tree:
@@ -54,8 +54,12 @@ inputs:
     description: Maximum control image attempts across all states; 0 means no limit (otherwise 1 through 5000)
     required: false
     default: '0'
+  setup-screenox:
+    description: Install pinned ScreenOx from NuGet using the runner's preinstalled .NET 10; false reuses screenox on PATH
+    required: false
+    default: 'true'
   setup-winapp:
-    description: Install pinned WinApp CLI; false uses an existing compatible winapp on PATH
+    description: Install WinApp for optional application discovery, tree or menu interaction; false uses an existing compatible winapp on PATH
     required: false
     default: 'true'
 
@@ -81,12 +85,18 @@ runs:
     - name: Validate Windows runner and inputs
       shell: pwsh
       env:
+        SETUP_SCREENOX: ${{ inputs.setup-screenox }}
         SETUP_WINAPP: ${{ inputs.setup-winapp }}
       run: |
         if ($env:RUNNER_OS -ne 'Windows') { throw 'Foreground screenshot requires Windows' }
+        if ($env:SETUP_SCREENOX -cnotin @('true', 'false')) { throw 'setup-screenox must be true or false' }
         if ($env:SETUP_WINAPP -cnotin @('true', 'false')) { throw 'setup-winapp must be true or false' }
-    - name: Set up Microsoft WinApp CLI
-      if: inputs.setup-winapp == 'true'
+    - name: Install ScreenOx from NuGet
+      if: inputs.setup-screenox == 'true'
+      shell: pwsh
+      run: "& (Join-Path $env:GITHUB_ACTION_PATH 'install-screenox.ps1')"
+    - name: Set up WinApp for UIA discovery and interaction only
+      if: inputs.setup-winapp == 'true' && (inputs.capture-mode == 'application' || inputs.capture-tree == 'true' || inputs.capture-controls == 'true' || inputs.capture-menus == 'true')
       uses: microsoft/setup-WinAppCli@9288bd0729bd3f71e2ed1b9eb247dc91470b824e # v0.3.0
       with:
         version: v0.8.0
