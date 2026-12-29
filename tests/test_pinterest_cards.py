@@ -38,9 +38,9 @@ class CardTests(unittest.TestCase):
             if kind == "release":
                 self.item["card"].update(version="v1.0.0", highlights=["Improved UI", "New docs"])
             path = self.output / f"{kind}.png"
-            cards.render(self.brand, self.item, self.root, path)
+            cards.render(self.brand, self.item, self.root, path, repository="RuchirChawdhry/FluentX")
             first = path.read_bytes()
-            cards.render(self.brand, self.item, self.root, path)
+            cards.render(self.brand, self.item, self.root, path, repository="RuchirChawdhry/FluentX")
             self.assertEqual(first, path.read_bytes())
             hashes.add(hashlib.sha256(first).hexdigest())
             with Image.open(path) as image:
@@ -53,15 +53,23 @@ class CardTests(unittest.TestCase):
     def test_spotlight_detail_crop_retains_original_panel(self):
         self.item["card"].update(type="feature", detail=[0,0,1,.2])
         path = self.output / "detail.png"
-        cards.render(self.brand, self.item, self.root, path)
+        cards.render(self.brand, self.item, self.root, path, repository="RuchirChawdhry/FluentX")
         self.assertTrue(path.is_file())
         with self.assertRaises(ValueError):
             cards.detail_crop(Image.new("RGB", (100,100)), [0,0,2,1])
 
+    def test_repository_attribution_is_in_footer_only(self):
+        one, two = self.output / "one.png", self.output / "two.png"
+        cards.render(self.brand, self.item, self.root, one, repository="RuchirChawdhry/FluentX")
+        cards.render(self.brand, self.item, self.root, two, repository="OtherOwner/DifferentRepo")
+        with Image.open(one) as a, Image.open(two) as b:
+            self.assertEqual(a.crop((0,0,1000,1376)).tobytes(), b.crop((0,0,1000,1376)).tobytes())
+            self.assertNotEqual(a.crop((0,1376,1000,1500)).tobytes(), b.crop((0,1376,1000,1500)).tobytes())
+
     def test_generated_path_and_existing_images(self):
         manual = {"id": "manual", "image": "pins/manual.png"}
         manifest = {"brand": self.brand, "items": [self.item, manual]}
-        result, generated = cards.prepare(manifest, self.root, self.output)
+        result, generated = cards.prepare(manifest, self.root, self.output, repository="RuchirChawdhry/FluentX")
         self.assertEqual(generated, {"demo"})
         self.assertEqual(result["items"][0]["image"], "pins/generated/demo.png")
         self.assertEqual(result["items"][1], manual)
@@ -72,13 +80,13 @@ class CardTests(unittest.TestCase):
         for path in ("../secret.png", "/secret.png", "screenshots/missing.png"):
             self.item["card"]["screenshots"] = [path]
             with self.subTest(path=path), self.assertRaises((ValueError, FileNotFoundError)):
-                cards.render(self.brand, self.item, self.root, self.output / "bad.png")
+                cards.render(self.brand, self.item, self.root, self.output / "bad.png", repository="RuchirChawdhry/FluentX")
 
     def test_rejects_duplicate_ids_and_manual_generated_collision(self):
         with self.assertRaisesRegex(ValueError, "Duplicate item id"):
-            cards.prepare({"brand": self.brand, "items": [self.item, self.item]}, self.root,self.output)
+            cards.prepare({"brand": self.brand, "items": [self.item, self.item]}, self.root,self.output, repository="RuchirChawdhry/FluentX")
         with self.assertRaisesRegex(ValueError, "Duplicate image path"):
-            cards.prepare({"brand": self.brand, "items": [self.item, {"id":"other","image":"pins/generated/demo.png"}]}, self.root,self.output)
+            cards.prepare({"brand": self.brand, "items": [self.item, {"id":"other","image":"pins/generated/demo.png"}]}, self.root,self.output, repository="RuchirChawdhry/FluentX")
 
     def test_release_entries_use_published_stable_release_ids_and_real_notes(self):
         cfg = {"brand": self.brand, "items": [self.item], "auto_releases": {
@@ -93,7 +101,7 @@ class CardTests(unittest.TestCase):
         self.assertEqual(len(entries), 1)
         self.assertEqual(entries[0]["id"], "github-release-42")
         self.assertEqual(entries[0]["card"]["highlights"], ["Better UI", "Updated docs"])
-        result, generated = cards.prepare(cfg, self.root, self.output, releases=releases)
+        result, generated = cards.prepare(cfg, self.root, self.output, releases=releases, repository="RuchirChawdhry/FluentX")
         self.assertEqual(generated, {"demo", "github-release-42"})
         self.assertEqual(result["items"][1]["image"], "pins/generated/github-release-42.png")
         self.assertEqual(cards.release_entries(cfg, []), [])

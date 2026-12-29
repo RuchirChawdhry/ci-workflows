@@ -107,7 +107,9 @@ def detail_crop(photo, rect):
     return photo.crop(bounds)
 
 
-def render(brand, item, root, destination):
+def render(brand, item, root, destination, *, repository):
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository or ""):
+        raise ValueError("Provide the GitHub owner/repository slug")
     card = item["card"]
     kind = card.get("type")
     if kind not in KINDS:
@@ -169,8 +171,13 @@ def render(brand, item, root, destination):
                    size=36, minimum=24, color="#CFDAED")
     draw = ImageDraw.Draw(canvas)
     draw.line((60, 1376, 940, 1376), fill="#59708C", width=2)
-    draw.text((60, 1402), "Explore the project", font=font(32), fill="#F5F7FF", anchor="lt")
-    draw.text((940, 1404), "OPEN SOURCE", font=font(25), fill=accent, anchor="rt")
+    # The actual GitHub repository, not the project's display name, identifies the source.
+    with Image.open(Path(__file__).with_name("github-mark.png")) as mark:
+        logo = mark.convert("RGBA").resize((34, 34), Image.Resampling.LANCZOS)
+    canvas.alpha_composite(logo, (60, 1400))
+    draw = ImageDraw.Draw(canvas)
+    text_block(draw, repository, 108, 1401, 832, 72, size=30, minimum=22,
+               color="#F5F7FF")
     destination.parent.mkdir(parents=True, exist_ok=True)
     canvas.convert("RGB").save(destination, format="PNG", optimize=True)
     with Image.open(destination) as check:
@@ -248,7 +255,8 @@ def release_entries(manifest, releases):
     return items
 
 
-def prepare(manifest, root, output_dir, *, releases=None):
+def prepare(manifest, root, output_dir, *, releases=None, repository=None):
+    repository = repository or os.getenv("GITHUB_REPOSITORY")
     # Preserve existing image-only items; render only opt-in entries.
     brand = manifest.get("brand", {})
     if not isinstance(brand, dict):
@@ -259,7 +267,7 @@ def prepare(manifest, root, output_dir, *, releases=None):
     items = list(items)
     if manifest.get("auto_releases") is not None:
         if releases is None:
-            releases = fetch_releases(os.environ["GITHUB_REPOSITORY"], os.getenv("GH_TOKEN"))
+            releases = fetch_releases(repository or "", os.getenv("GH_TOKEN"))
         items += release_entries(manifest, releases)
     ids, names = set(), set()
     planned = []
@@ -289,6 +297,6 @@ def prepare(manifest, root, output_dir, *, releases=None):
         dest = (output_dir / item["image"]).resolve()
         if not dest.is_relative_to(output_dir.resolve()):
             raise ValueError("Generated card outside output directory")
-        render(brand, item, root, dest)
+        render(brand, item, root, dest, repository=repository)
         generated.add(item["id"])
     return {**manifest, "items": planned}, generated

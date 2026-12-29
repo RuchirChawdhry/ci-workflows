@@ -27,7 +27,7 @@ Use unique, persistent IDs and original images (prefer portrait 2:3 PNG/JPEG gra
 
 ## Automatic branded cards
 
-To generate imagery instead of providing a finished image, replace an item's `image` with a `card` object. The central action renders actual repository screenshot PNGs/JPEGs with three different 1000 × 1500 portrait compositions. It keeps the whole screenshot visible (no crop), uses a single pinned Pillow renderer and bundles the generated PNGs alongside the feed. No AI image generation or Pinterest credentials are needed.
+To generate imagery instead of providing a finished image, replace an item's `image` with a `card` object. The central action renders actual repository screenshot PNGs/JPEGs with three different 1000 × 1500 portrait compositions. It keeps the whole screenshot visible (no crop), uses a single pinned Pillow renderer and bundles the generated PNGs alongside the feed. Every card includes the GitHub mark and actual caller repository slug in its footer. Local runs may supply `--repository OWNER/REPO`. No AI image generation or Pinterest credentials are needed.
 
 Set the top-level brand once:
 
