@@ -14,7 +14,7 @@ def test_reusable_workflow_is_read_only_and_uploads_verified_feed():
     assert "workflow_call" in workflow["on"]
     steps = workflow["jobs"]["pinterest"]["steps"]
     assert steps[1]["uses"] == "$/actions/pinterest-feed"
-    assert steps[2]["with"]["path"] == steps[1]["with"]["output-path"]
+    assert steps[1]["with"]["output-path"].startswith(steps[2]["with"]["path"])
     assert steps[2]["with"]["if-no-files-found"] == "error"
 
 

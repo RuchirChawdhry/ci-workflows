@@ -1,0 +1,58 @@
+{
+  "title": "Central CI example",
+  "description": "Original visual examples used exclusively for testing",
+  "brand": {
+    "name": "CI Workflows",
+    "accent": "#66E0C1"
+  },
+  "items": [
+    {
+      "id": "example-showcase",
+      "title": "Build once. Reuse everywhere.",
+      "description": "Reusable CI for developers.",
+      "link": "./",
+      "published_at": "2026-12-29T00:00:00Z",
+      "card": {
+        "type": "showcase",
+        "screenshots": [
+          "assets/ci-cd-automation-workflow.png"
+        ],
+        "caption": "One central workflow. Consistent delivery."
+      }
+    },
+    {
+      "id": "example-feature",
+      "title": "Reusable workflows",
+      "description": "A spotlight on shared pipelines.",
+      "link": "./",
+      "published_at": "2026-12-29T00:00:01Z",
+      "card": {
+        "type": "feature",
+        "screenshots": [
+          "assets/ci-cd-automation-workflow.png"
+        ],
+        "caption": "Common actions, fewer duplicated steps."
+      }
+    },
+    {
+      "id": "example-release",
+      "title": "Example release card",
+      "description": "Fixture exclusively for testing.",
+      "link": "./",
+      "published_at": "2026-12-29T00:00:02Z",
+      "card": {
+        "type": "release",
+        "screenshots": [
+          "assets/ci-cd-automation-workflow.png"
+        ],
+        "version": "v0.1.0",
+        "headline": "A new workflow",
+        "highlights": [
+          "One configuration",
+          "Generated portrait cards",
+          "Verified RSS output"
+        ]
+      }
+    }
+  ]
+}
