@@ -1,0 +1,63 @@
+name: Screenshots composite smoke
+on:
+  pull_request:
+    paths: ['actions/screenshots/**', 'actions/capture-screenshot/**', '.github/workflows/screenshots-composite-smoke.yml', 'tests/test_screenshots_composite_contract.py']
+  push:
+    branches: [main]
+    paths: ['actions/screenshots/**', 'actions/capture-screenshot/**', '.github/workflows/screenshots-composite-smoke.yml', 'tests/test_screenshots_composite_contract.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Capture real Notepad into a custom directory
+        id: screenshots
+        uses: ./actions/screenshots
+        with:
+          pull-request: 'false'
+          dir-name: visual evidence/
+          dir-location: .artifacts/generated/
+          capture-command: |
+            $file = Join-Path $env:RUNNER_TEMP 'screenshots-composite-notepad.txt'
+            Set-Content -LiteralPath $file -Value 'ScreenOx composite smoke'
+            $started = Start-Process notepad.exe -ArgumentList ('"' + $file + '"') -PassThru
+            $selected = $null
+            try {
+              $deadline = [DateTime]::UtcNow.AddSeconds(30)
+              do {
+                $selected = Get-Process -Name notepad -ErrorAction SilentlyContinue | Where-Object {
+                  $_.MainWindowHandle -ne [IntPtr]::Zero -and $_.MainWindowTitle -like '*screenshots-composite-notepad*'
+                } | Select-Object -First 1
+                if ($selected) { break }
+                Start-Sleep -Milliseconds 250
+              } while ([DateTime]::UtcNow -lt $deadline)
+              if (!$selected) { throw 'Notepad window not found' }
+              $query = '0x{0:X}' -f $selected.MainWindowHandle.ToInt64()
+              $temp = Join-Path $env:RUNNER_TEMP ('notepad-' + [Guid]::NewGuid().ToString('N'))
+              screenox capture window $query --out $temp
+              if ($LASTEXITCODE) { throw 'ScreenOx capture failed' }
+              New-Item -ItemType Directory -Path (Join-Path $env:SCREENSHOT_DIR 'nested') | Out-Null
+              Copy-Item -LiteralPath (Join-Path $temp 'window.png') -Destination (Join-Path $env:SCREENSHOT_DIR 'nested/notepad.png')
+              'diagnostic only' | Set-Content (Join-Path $env:SCREENSHOT_DIR 'report.txt')
+            } finally {
+              if ($selected) { Stop-Process -Id $selected.Id -ErrorAction SilentlyContinue }
+              if ($temp -and (Test-Path -LiteralPath $temp)) { Remove-Item -LiteralPath $temp -Recurse -Force }
+            }
+      - name: Verify configured directory and artifact outputs
+        shell: pwsh
+        env:
+          OUTPUT: ${{ steps.screenshots.outputs.path }}
+          PR_URL: ${{ steps.screenshots.outputs.pr-url }}
+          ARTIFACT_ID: ${{ steps.screenshots.outputs.artifact-id }}
+        run: |
+          $expected = [IO.Path]::GetFullPath('.artifacts/generated/visual evidence', $env:GITHUB_WORKSPACE)
+          if ($env:OUTPUT -ne $expected) { throw 'Incorrect custom screenshot path' }
+          if ($env:PR_URL -or !$env:ARTIFACT_ID) { throw 'Unexpected PR or missing artifact ID' }
+          & ./actions/capture-screenshot/verify-image.ps1 -Path (Join-Path $expected 'nested/notepad.png') -RequireNonUniform
+          if (Test-Path -LiteralPath (Join-Path $expected 'report.txt')) { throw 'Diagnostics should not be copied into repo' }
