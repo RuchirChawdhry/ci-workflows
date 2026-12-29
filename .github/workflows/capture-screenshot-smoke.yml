@@ -1,4 +1,4 @@
-name: WinApp real Notepad screenshot smoke
+name: ScreenOx real Notepad screenshot smoke
 
 on:
   pull_request:
@@ -28,10 +28,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [windows-2022, windows-2025, windows-latest]
+        runner: [windows-2025, windows-latest]
     steps:
       - uses: $/actions/checkout
-      - name: Install WinApp CLI
+      - name: Install ScreenOx from NuGet (preinstalled .NET 10)
+        shell: pwsh
+        run: ./actions/capture-screenshot/install-screenox.ps1
+      - name: Install WinApp CLI for UIA menu interaction only
         uses: microsoft/setup-WinAppCli@9288bd0729bd3f71e2ed1b9eb247dc91470b824e # v0.3.0
         with:
           version: v0.8.0
@@ -69,21 +72,19 @@ jobs:
           "NOTEPAD_PID=$($selected.Id)" >> $env:GITHUB_ENV
           "NOTEPAD_HWND=$($selected.MainWindowHandle.ToInt64())" >> $env:GITHUB_ENV
           Write-Host "Selected Notepad PID=$($selected.Id), HWND=$($selected.MainWindowHandle), title=$($selected.MainWindowTitle)"
-      - name: Direct WinApp inspect of Notepad
+      - name: Direct ScreenOx tree and screenshot of Notepad
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           New-Item -ItemType Directory -Path screenshots -Force | Out-Null
-          $raw = & winapp ui inspect -w $env:NOTEPAD_HWND --depth 6 --json | Out-String
-          if ($LASTEXITCODE -ne 0) { throw "WinApp inspect failed: $LASTEXITCODE" }
-          $tree = $raw | ConvertFrom-Json -Depth 200
-          if (!@($tree.windows).Count) { throw 'Empty Notepad accessibility tree' }
-          Write-Host "WinApp inspect resolved $(@($tree.windows).Count) windows"
-      - name: Direct WinApp screenshot of Notepad
-        shell: pwsh
-        run: |
-          & winapp ui screenshot -w $env:NOTEPAD_HWND --output screenshots/notepad-direct.png
-          if ($LASTEXITCODE -ne 0) { throw "Direct WinApp capture failed: $LASTEXITCODE" }
+          $query = '0x{0:X}' -f [long]$env:NOTEPAD_HWND
+          screenox tree $query --max-depth 6
+          if ($LASTEXITCODE -ne 0) { throw 'ScreenOx tree failed' }
+          screenox capture window $query --out "$env:RUNNER_TEMP/notepad-direct"
+          if ($LASTEXITCODE -ne 0) { throw 'ScreenOx screenshot failed' }
+          $manifest = Get-Content "$env:RUNNER_TEMP/notepad-direct/manifest.json" -Raw | ConvertFrom-Json
+          if ($manifest.Mode -ne 'wgc' -or $manifest.TargetHandle -ne $query) { throw 'Wrong ScreenOx capture target' }
+          Copy-Item "$env:RUNNER_TEMP/notepad-direct/window.png" screenshots/notepad-direct.png
       - name: Capture Notepad using composite
         id: capture
         uses: ./actions/capture-screenshot
@@ -92,6 +93,7 @@ jobs:
           app-pid: ${{ env.NOTEPAD_PID }}
           output: screenshots/notepad.png
           setup-winapp: 'false'
+          setup-screenox: 'false'
       - name: Verify actual Notepad image pixels
         shell: pwsh
         env:
@@ -117,6 +119,7 @@ jobs:
           capture-menus: 'true'
           menu-limit: '12'
           setup-winapp: 'false'
+          setup-screenox: 'false'
       - name: Validate consolidated Notepad accessibility evidence
         shell: pwsh
         env:

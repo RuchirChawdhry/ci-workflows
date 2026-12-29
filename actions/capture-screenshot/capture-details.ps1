@@ -1,5 +1,7 @@
 param(
     [Parameter(Mandatory)][string]$WinApp,
+    [Parameter(Mandatory)][string]$ScreenOx,
+    [Parameter(Mandatory)][string]$CaptureDirectory,
     [Parameter(Mandatory)][uint32]$AppProcessId,
     [Parameter(Mandatory)][string]$Output,
     [Parameter(Mandatory)][int]$TreeDepth,
@@ -12,6 +14,7 @@ param(
     [string[]]$ControlSelectors = @()
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'screenox-capture.ps1')
 $stem = Join-Path (Split-Path -Parent $Output) (Split-Path -LeafBase $Output)
 $app = "$AppProcessId"
 $previousWorkflow = $env:WINAPP_UI_WORKFLOW_ID
@@ -59,16 +62,22 @@ function Test-Truncated($snapshot) {
 }
 
 # A successful image must decode as PNG. Do not leave a partial artifact on error.
-function Save-EvidenceImage([string]$file, [string[]]$target) {
+function Save-EvidenceImage([string]$file, $frame, $bounds) {
     $temp = Join-Path (Split-Path -Parent $file) ('.capture-' + [Guid]::NewGuid().ToString('N') + '.png')
     try {
-        & $WinApp ui screenshot @target --output $temp | Out-Host
-        if ($LASTEXITCODE -ne 0) { throw "WinApp element or application screenshot failed (exit $LASTEXITCODE)" }
-        & (Join-Path $PSScriptRoot 'verify-image.ps1') -Path $temp
-        Move-Item -Path $temp -Destination $file -Force
+        Save-ScreenOxCrop $frame $bounds $temp
+        Move-Item -LiteralPath $temp -Destination $file -Force
     } finally {
-        if (Test-Path -Path $temp -PathType Leaf) { Remove-Item -Path $temp -Force }
+        if (Test-Path -LiteralPath $temp -PathType Leaf) { Remove-Item -LiteralPath $temp -Force }
     }
+}
+
+function Get-UnionBounds([object[]]$bounds) {
+    $left = ($bounds | ForEach-Object { [int]$_.x } | Measure-Object -Minimum).Minimum
+    $top = ($bounds | ForEach-Object { [int]$_.y } | Measure-Object -Minimum).Minimum
+    $right = ($bounds | ForEach-Object { [int]$_.x + [int]$_.width } | Measure-Object -Maximum).Maximum
+    $bottom = ($bounds | ForEach-Object { [int]$_.y + [int]$_.height } | Measure-Object -Maximum).Maximum
+    [pscustomobject]@{ x = $left; y = $top; width = $right - $left; height = $bottom - $top }
 }
 
 # Capture each independently addressable visible UIA element; no control-type allowlist.
@@ -87,7 +96,8 @@ function Get-VisibleNodes($snapshot) {
 function Get-RelativeImage([string]$path) {
     return [IO.Path]::GetRelativePath((Split-Path -Parent $Output), $path).Replace('\', '/')
 }
-function Capture-Controls($snapshot, [string]$state, [string[]]$excludeKeys = @()) {
+function Capture-Controls($snapshot, [string]$state, [string[]]$excludeKeys = @(), $menuFrame = $null) {
+    $frames = @{}
     $all = @(Get-AllNodes $snapshot)
     foreach ($item in $all) {
         $n = $item.Node
@@ -126,7 +136,15 @@ function Capture-Controls($snapshot, [string]$state, [string[]]$excludeKeys = @(
         $controlCoverage.Attempts++
         $file = Join-Path $controlsDirectory ('control-{0:D4}.png' -f $controlCoverage.Attempts)
         try {
-            Save-EvidenceImage $file @([string]$n.selector, '-w', $item.Window)
+            if ($null -ne $menuFrame) {
+                $frame = $menuFrame
+            } else {
+                if (!$frames.ContainsKey($item.Window)) {
+                    $frames[$item.Window] = Get-ScreenOxFrame $ScreenOx $item.Window $CaptureDirectory
+                }
+                $frame = $frames[$item.Window]
+            }
+            Save-EvidenceImage $file $frame $record.bounds
             $record.image = Get-RelativeImage $file
             $record.status = 'captured'
             $controlCoverage.Captured++
@@ -186,7 +204,14 @@ function Explore-Menus([object[]]$candidates, [string[]]$ancestors, [int]$level)
             $entry.tree = $prefix
             $snapshots[$prefix] = $open.Raw
             $imageName = "$prefix.png"
-            Save-EvidenceImage (Join-Path $menuDirectory $imageName) @('-a', $app)
+            # Expanded menus can be separate popup surfaces. This opt-in state uses
+            # ScreenOx's explicit desktop command, guarded to the app's foreground.
+            $menuFrame = Get-ScreenOxMenuFrame $ScreenOx $AppProcessId $CaptureDirectory
+            $windowFrames = @(foreach ($window in $open.Tree.windows) {
+                Get-ScreenOxFrame $ScreenOx ([string]$window.hwnd) $CaptureDirectory
+            })
+            $bounds = @($windowFrames | ForEach-Object Rect) + @($new | ForEach-Object Node)
+            Save-EvidenceImage (Join-Path $menuDirectory $imageName) $menuFrame (Get-UnionBounds $bounds)
             $entry.applicationImage = Get-RelativeImage (Join-Path $menuDirectory $imageName)
             # Capture the exposed Menu container itself as well, including popup bounds,
             # when a newly visible menu container can be identified in the snapshot.
@@ -201,12 +226,12 @@ function Explore-Menus([object[]]$candidates, [string[]]$ancestors, [int]$level)
             foreach ($container in $containers) {
                 $cropNumber++
                 $crop = "$prefix-popup-$cropNumber.png"
-                Save-EvidenceImage (Join-Path $menuDirectory $crop) @([string]$container.Node.selector, '-w', $container.Window)
+                Save-EvidenceImage (Join-Path $menuDirectory $crop) $menuFrame $container.Node
                 $entry.menuImages += (Get-RelativeImage (Join-Path $menuDirectory $crop))
             }
             if ($CaptureControls) {
                 $previousVisibleKeys = @(Get-VisibleNodes $before | ForEach-Object Key)
-                Capture-Controls $open $prefix $previousVisibleKeys
+                Capture-Controls $open $prefix $previousVisibleKeys $menuFrame
             }
             $entry.status = 'captured'
             $children = @($new | Where-Object { $_.Node.isEnabled -and $_.Node.expandState -eq 'collapsed' })
