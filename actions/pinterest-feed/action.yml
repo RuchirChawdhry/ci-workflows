@@ -1,0 +1,34 @@
+name: Generate Pinterest RSS
+description: Generate and validate a Pinterest-compatible RSS 2.0 feed with original images and same-site links.
+inputs:
+  manifest-path:
+    description: JSON manifest containing original Pin metadata
+    default: website/pinterest.json
+  output-path:
+    description: Output path within the caller's site build
+    default: pinterest.rss
+  site-url:
+    description: HTTPS website base URL; defaults to caller GitHub Pages URL
+    default: ''
+  site-dir:
+    description: Optional local public or staged website directory for image validation
+    default: ''
+  limit:
+    description: Maximum unique feed entries
+    default: '100'
+runs:
+  using: composite
+  steps:
+    - name: Generate and validate Pinterest feed
+      shell: bash
+      env:
+        MANIFEST_PATH: ${{ inputs.manifest-path }}
+        OUTPUT_PATH: ${{ inputs.output-path }}
+        SITE_URL: ${{ inputs.site-url }}
+        SITE_DIR: ${{ inputs.site-dir }}
+        LIMIT: ${{ inputs.limit }}
+      run: |
+        set -euo pipefail
+        args=()
+        if [[ -n "$SITE_DIR" ]]; then args+=(--site-dir "$SITE_DIR"); fi
+        python3 "$GITHUB_ACTION_PATH/generate.py" --manifest "$MANIFEST_PATH" --output "$OUTPUT_PATH" --site-url "$SITE_URL" --limit "$LIMIT" "${args[@]}"

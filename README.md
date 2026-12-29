@@ -39,13 +39,14 @@ Python workflows intentionally use **uv** throughout. This is an opinionated too
 | Security | Actionlint, Zizmor, Semgrep |
 | Dependency maintenance | [Central Dependabot profiles, synchronization and guarded auto-merge](docs/dependabot.md) |
 | Automation | Testing, linting, publishing, release pipelines |
-| Documentation | [GitHub Wiki publishing](docs/wiki-publish.md), [portfolio sitemap](docs/sitemap-index.md), [RSS feeds](docs/rss.md) |
+| Documentation | [GitHub Wiki publishing](docs/wiki-publish.md), [portfolio sitemap](docs/sitemap-index.md), [RSS feeds](docs/rss.md), [Pinterest RSS](docs/pinterest-rss.md) |
 | Websites | [Astro GitHub Pages](docs/pages-astro.md), [PowerShell module documentation](docs/powershell-module-pages.md), protected deployment |
 
 ## Composite actions
 
 | Action | Description | Docs |
 |---|---|---|
+| [pinterest-feed](actions/pinterest-feed/action.yml) | Generate validated RSS 2.0 feeds for Pinterest auto-publishing | [Guide](docs/pinterest-rss.md) |
 | [screenshots](actions/screenshots/action.yml) | Install ScreenOx, run screenshot scenarios, upload PNG evidence and open optional screenshot-only PR | [README](actions/screenshots/README.md) |
 | [capture-screenshot](actions/capture-screenshot/action.yml) | Capture foreground windows, accessibility trees, controls and menus via ScreenOx (WinApp only for optional UIA interactions) | [README](actions/capture-screenshot/README.md) |
 | [checkout](actions/checkout/action.yml) | Checkout with `persist-credentials: false` by default; single SHA pin | — |
