@@ -45,10 +45,18 @@ class CardTests(unittest.TestCase):
             hashes.add(hashlib.sha256(first).hexdigest())
             with Image.open(path) as image:
                 self.assertEqual(image.size, (1000, 1500))
-                colors = set(image.getdata())
+                colors = set(image.get_flattened_data())
                 self.assertIn((255, 0, 51), colors)
                 self.assertIn((51, 255, 0), colors)
         self.assertEqual(len(hashes), 3)
+
+    def test_spotlight_detail_crop_retains_original_panel(self):
+        self.item["card"].update(type="feature", detail=[0,0,1,.2])
+        path = self.output / "detail.png"
+        cards.render(self.brand, self.item, self.root, path)
+        self.assertTrue(path.is_file())
+        with self.assertRaises(ValueError):
+            cards.detail_crop(Image.new("RGB", (100,100)), [0,0,2,1])
 
     def test_generated_path_and_existing_images(self):
         manual = {"id": "manual", "image": "pins/manual.png"}

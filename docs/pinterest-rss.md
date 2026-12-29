@@ -40,7 +40,7 @@ For each Pin, choose a card type and provide screenshot paths relative to the **
 | Type | Required card properties | Optional |
 |---|---|---|
 | `showcase` | `type`, `screenshots` (1–2) | `headline`, `caption` |
-| `feature` | `type`, `screenshots` (1) | `headline`, `caption` |
+| `feature` | `type`, `screenshots` (1) | `headline`, `caption`, `detail` |
 | `release` | `type`, `screenshots` (1), `version`, `highlights` (1–3) | `headline` |
 
 ```json
@@ -51,6 +51,8 @@ For each Pin, choose a card type and provide screenshot paths relative to the **
   "caption": "Native WPF and WinUI 3 controls"
 }
 ```
+
+For a feature spotlight, optionally set `detail: [0, 0, 1, 0.2]` (normalized left/top/right/bottom) to show an enlarged detail below the original full screenshot. The original view is preserved.
 
 Each generated image is written at `pins/generated/<id>.png` beside the feed; the RSS automatically references its public HTTPS URL. Use readable, concise text and original screenshots from ScreenOx. Keep IDs and timestamps stable; create new entries only for genuinely new features or releases. Rendered cards require no checked-in PNG copies beyond the source screenshots. Up to 100 cards can be rendered per build.
 

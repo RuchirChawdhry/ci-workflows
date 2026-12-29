@@ -87,14 +87,24 @@ def background(accent):
 
 def screenshot_panel(canvas, photo, box):
     x, y, w, h = box
+    fitted = ImageOps.contain(photo, (w-24, h-24), Image.Resampling.LANCZOS)
+    px, py = x+(w-fitted.width)//2, y+(h-fitted.height)//2
     d = ImageDraw.Draw(canvas)
-    d.rounded_rectangle((x+6, y+9, x+w+6, y+h+9), radius=25, fill="#090E20")
-    d.rounded_rectangle((x, y, x+w, y+h), radius=24, fill="#202D47", outline="#53617A", width=2)
-    for i, color in enumerate(("#FF827F", "#F3D17A", "#67D5B3")):
-        d.ellipse((x+22+i*21, y+19, x+33+i*21, y+30), fill=color)
-    d.line((x+14,y+45,x+w-14,y+45), fill="#394965", width=1)
-    fitted = ImageOps.contain(photo, (w-30, h-63), Image.Resampling.LANCZOS)
-    canvas.alpha_composite(fitted, (x+(w-fitted.width)//2, y+50+(h-63-fitted.height)//2))
+    d.rounded_rectangle((px-8,py-5,px+fitted.width+16,py+fitted.height+20), radius=18, fill="#090E20")
+    d.rounded_rectangle((px-12,py-12,px+fitted.width+12,py+fitted.height+12),radius=16,
+                        fill="#202D47", outline="#64748B", width=2)
+    canvas.alpha_composite(fitted, (px, py))
+
+
+def detail_crop(photo, rect):
+    if (not isinstance(rect, list) or len(rect) != 4 or any(
+            not isinstance(v, (int,float)) or not 0 <= v <= 1 for v in rect)
+            or not rect[0] < rect[2] or not rect[1] < rect[3]):
+        raise ValueError("detail must be normalized [left, top, right, bottom] coordinates")
+    bounds = tuple(round(v * side) for v, side in zip(rect, (photo.width,photo.height)*2))
+    if bounds[2]-bounds[0] < 8 or bounds[3]-bounds[1] < 8:
+        raise ValueError("detail crop is too small")
+    return photo.crop(bounds)
 
 
 def render(brand, item, root, destination):
@@ -147,6 +157,11 @@ def render(brand, item, root, destination):
         if len(photos) == 2:
             screenshot_panel(canvas, photos[0], (60, 384, 880, 408))
             screenshot_panel(canvas, photos[1], (60, 812, 880, 408))
+        elif kind == "feature" and "detail" in card:
+            screenshot_panel(canvas, photos[0], (60, 360, 880, 550))
+            draw = ImageDraw.Draw(canvas)
+            draw.text((60, 925), "DETAIL / ENLARGED", font=font(26), fill=accent, anchor="lt")
+            screenshot_panel(canvas, detail_crop(photos[0],card["detail"]), (60, 969, 880, 215))
         else:
             screenshot_panel(canvas, photos[0], (60, 384, 880, 790 if kind=="feature" else 810))
         draw = ImageDraw.Draw(canvas)
