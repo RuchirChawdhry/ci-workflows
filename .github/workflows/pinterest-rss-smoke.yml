@@ -1,0 +1,27 @@
+name: Pinterest RSS smoke test
+
+on:
+  pull_request:
+    paths:
+      - actions/pinterest-feed/**
+      - .github/workflows/pinterest-rss*.yml
+      - tests/test_pinterest_feed.py
+      - tests/fixtures/pinterest.json
+  push:
+    branches: [main]
+    paths:
+      - actions/pinterest-feed/**
+      - .github/workflows/pinterest-rss*.yml
+      - tests/test_pinterest_feed.py
+      - tests/fixtures/pinterest.json
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    uses: ./.github/workflows/pinterest-rss.yml
+    with:
+      manifest-path: tests/fixtures/pinterest.json
+      site-dir: .

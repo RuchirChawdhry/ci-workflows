@@ -11,6 +11,18 @@ on:
         description: Include prereleases in RSS
         type: boolean
         default: false
+      pinterest:
+        description: Generate Pinterest RSS alongside the site
+        type: boolean
+        default: false
+      pinterest-manifest:
+        description: Repository-relative Pinterest Pin manifest
+        type: string
+        default: website/pinterest.json
+      pinterest-site-url:
+        description: Optional HTTPS base override
+        type: string
+        default: ''
       site-path:
         description: Astro project root, relative to the caller repository
         type: string
@@ -73,6 +85,14 @@ jobs:
           if [[ "$PRERELEASES" == true ]]; then args+=(--include-prereleases); fi
           rm -f "$SITE_PATH/public/rss.xml"
           uv run --no-project --with-requirements .ci-workflows/scripts/feed-requirements.txt python .ci-workflows/scripts/rss.py project --output "$SITE_PATH/public/feed.rss" "${args[@]}"
+      - name: Generate and validate Pinterest RSS
+        if: ${{ inputs.pinterest }}
+        uses: $/actions/pinterest-feed
+        with:
+          manifest-path: ${{ inputs.pinterest-manifest }}
+          output-path: ${{ inputs.site-path }}/public/pinterest.rss
+          site-dir: ${{ inputs.site-path }}/public
+          site-url: ${{ inputs.pinterest-site-url }}
       - name: Build Astro and upload Pages artifact
         uses: withastro/action@a8b97df764791eb61fbf3338ef713b0e61ae05c5 # v6
         with:

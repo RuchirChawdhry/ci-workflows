@@ -1,0 +1,46 @@
+name: Generate Pinterest RSS feed
+
+on:
+  workflow_call:
+    inputs:
+      manifest-path:
+        description: Repository-relative Pin manifest
+        type: string
+        default: website/pinterest.json
+      site-url:
+        description: HTTPS project website base (default GitHub Pages)
+        type: string
+        default: ''
+      site-dir:
+        description: Optional local public directory to verify images
+        type: string
+        default: ''
+      limit:
+        description: Maximum unique Pins
+        type: number
+        default: 100
+
+permissions:
+  contents: read
+
+jobs:
+  pinterest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout project
+        uses: $/actions/checkout
+      - name: Generate and verify Pinterest RSS
+        uses: $/actions/pinterest-feed
+        with:
+          manifest-path: ${{ inputs.manifest-path }}
+          output-path: .artifacts/pinterest/pinterest.rss
+          site-url: ${{ inputs.site-url }}
+          site-dir: ${{ inputs.site-dir }}
+          limit: ${{ inputs.limit }}
+      - name: Upload Pinterest RSS artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pinterest-feed
+          path: .artifacts/pinterest/pinterest.rss
+          if-no-files-found: error

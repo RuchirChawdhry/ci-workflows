@@ -1,0 +1,14 @@
+{
+  "title": "Example project",
+  "description": "Original project updates",
+  "items": [
+    {
+      "id": "example-001",
+      "title": "Example project screenshot",
+      "description": "An example feed item used only for the CI artifact smoke test.",
+      "link": "./",
+      "image": "assets/ci-cd-automation-workflow.png",
+      "published_at": "2026-12-29T00:00:00Z"
+    }
+  ]
+}
