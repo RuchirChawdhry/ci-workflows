@@ -111,3 +111,11 @@ Set `pinterest: true` in the existing `pages-astro.yml` workflow's `with` block.
 4. Verify the feed is accepted and wait for Pinterest to create the first Pin (up to 24 hours).
 
 No automatic publishing happens until the feed is connected to a Pinterest account. The smoke test validates the reusable workflow and artifact without publishing anything.
+
+## One central portfolio feed
+
+Enable `pinterest: true` on the owner's `OWNER.github.io` caller of `sitemap-index.yml`. Optionally set `pinterest-domain-verify` to the public token from Pinterest's HTML tag and `pinterest-limit` (default 1000). Schedule the root workflow to refresh periodically.
+
+The root workflow discovers public, owner-owned GitHub Pages projects independently of whether they have sitemaps, fetches their `pinterest.rss` files, and publishes a single `https://OWNER.github.io/pinterest.rss`. Missing feeds are skipped. It preserves stable project GUIDs, publication dates, descriptions, destination URLs and image URLs, verifies they belong to the same project path, and deduplicates exact GUIDs. Conflicting or malformed eligible feeds fail the build, preserving the previous deployed site.
+
+Connect **only this root feed** to one public Pinterest board. Each project can add many unique cards without a new Pinterest connection. Pinterest binds a feed to one board; separate boards require separate feeds or API publishing. Keep each project's own feed and images deployed as the source of truth.
