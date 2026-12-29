@@ -17,7 +17,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Refusing to publish with pre-existing staged c
 foreach ($file in @(Get-ChildItem -LiteralPath $env:STAGING -Recurse -File -Filter '*.png')) {
     $relative = [IO.Path]::GetRelativePath($env:STAGING, $file.FullName)
     $target = [IO.Path]::GetRelativePath($env:GITHUB_WORKSPACE, (Join-Path $env:DESTINATION $relative))
-    & git add -f -- $target
+    & git --literal-pathspecs add -f -- $target
     if ($LASTEXITCODE -ne 0) { throw "Could not stage screenshot $target" }
 }
 & git diff --cached --quiet

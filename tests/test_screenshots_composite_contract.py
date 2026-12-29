@@ -23,7 +23,7 @@ def test_screenshots_publishes_only_new_pngs_and_never_default_branch():
     source = (ROOT / "actions/screenshots/publish.ps1").read_text()
     assert "$baseSha -ne $head" in source
     assert "-Filter '*.png'" in source
-    assert "git add -f -- $target" in source
+    assert "git --literal-pathspecs add -f -- $target" in source
     assert "git push origin HEAD:main" not in source
     assert "gh pr create" in source
     assert "git diff --cached --quiet" in source

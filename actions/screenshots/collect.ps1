@@ -18,6 +18,7 @@ foreach ($file in $files) {
             if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Unsafe screenshot path: $current" }
         }
     }
+    if (Test-Path -LiteralPath $target -PathType Container) { throw "PNG destination is a directory: $target" }
     New-Item -ItemType Directory -Path (Split-Path -Parent $target) -Force | Out-Null
     Copy-Item -LiteralPath $file.FullName -Destination $target -Force
 }
