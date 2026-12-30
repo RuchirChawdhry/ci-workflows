@@ -6,7 +6,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from PIL import Image
+from PIL import Image, UnidentifiedImageError
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location("pinterest_cards", ROOT / "actions/pinterest-feed/cards.py")
@@ -81,6 +81,16 @@ class CardTests(unittest.TestCase):
             self.item["card"]["screenshots"] = [path]
             with self.subTest(path=path), self.assertRaises((ValueError, FileNotFoundError)):
                 cards.render(self.brand, self.item, self.root, self.output / "bad.png", repository="RuchirChawdhry/FluentX")
+
+    def test_only_png_and_jpeg_decoders_are_allowed(self):
+        # File extensions alone must not permit other Pillow decoders.
+        disguised = self.root / "screenshots/disguised.png"
+        Image.new("RGB", (64, 64)).save(disguised, format="TIFF")
+        with self.assertRaises(UnidentifiedImageError):
+            cards.read_screenshot(self.root, "screenshots/disguised.png")
+        jpeg = self.root / "screenshots/valid.jpeg"
+        Image.new("RGB", (64, 64)).save(jpeg, format="JPEG")
+        self.assertEqual(cards.read_screenshot(self.root, "screenshots/valid.jpeg").mode, "RGBA")
 
     def test_rejects_duplicate_ids_and_manual_generated_collision(self):
         with self.assertRaisesRegex(ValueError, "Duplicate item id"):
