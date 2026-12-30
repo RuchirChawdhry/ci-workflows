@@ -60,7 +60,10 @@ def read_screenshot(root, value):
     path = (root / path).resolve(strict=True)
     if not path.is_relative_to(root.resolve()) or not path.is_file():
         raise ValueError("Screenshot outside repository")
-    with Image.open(path) as raw:
+    # Restrict decoder selection before Pillow examines untrusted screenshot bytes.
+    # GHSA-rr9w-vmjp-9cg9 concerns ImageMath integer arithmetic; this renderer
+    # does not use ImageMath and must not accept TIFF or other image formats.
+    with Image.open(path, formats=("PNG", "JPEG")) as raw:
         if raw.format not in {"PNG", "JPEG"} or raw.width < 32 or raw.height < 32:
             raise ValueError(f"Invalid screenshot: {value}")
         return ImageOps.exif_transpose(raw).convert("RGBA")
