@@ -36,7 +36,7 @@ Python workflows intentionally use **uv** throughout. This is an opinionated too
 | Go Task | [Pinned Task setup](actions/setup-task/README.md), Ubuntu and Windows runners |
 | GUI capture | [Foreground Windows screenshots](actions/capture-screenshot/README.md) with ScreenOx (.NET 10) |
 | Packaging | Scoop, build artifacts, GitHub Releases |
-| Security | Actionlint, Zizmor, Semgrep |
+| Security | Actionlint, Zizmor, Semgrep; [repository ruleset provisioning](docs/repo-ruleset.md) |
 | Dependency maintenance | [Central Dependabot profiles, synchronization and guarded auto-merge](docs/dependabot.md) |
 | Automation | Testing, linting, publishing, release pipelines |
 | Documentation | [GitHub Wiki publishing](docs/wiki-publish.md), [portfolio sitemap](docs/sitemap-index.md), [RSS feeds](docs/rss.md), [Pinterest RSS](docs/pinterest-rss.md) |
