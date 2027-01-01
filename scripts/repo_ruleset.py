@@ -166,12 +166,20 @@ def reconcile(repo, contexts, *, apply=False, verify=False, wait_seconds=0):
                       "ruleset": "create" if not current else "update" if change else "unchanged",
                       "enable_merge_settings": merge_change, "policy": desired}, indent=2))
     if verify:
-        return int(change or merge_change)
+        if change or merge_change:
+            return 1
+        effective = gh_api(f"{base}/rules/branches/{quote(branch, safe='')}")
+        own = [r for r in effective if r.get("ruleset_id") == rule_id]
+        ok = (all(v[0] for v in effective_findings(own, contexts).values())
+              and all(v[0] for v in effective_findings(effective, contexts).values()))
+        print("Effective branch policy verified." if ok else "Effective branch policy mismatch.")
+        return int(not ok)
     if not apply:
         return 0
     # A new HEAD deserves new check evidence; do not apply a stale plan.
-    if gh_api(f"{base}/branches/{quote(branch, safe='')}")["commit"]["sha"] != sha:
-        raise RuntimeError("Default branch advanced; rerun after the new CI succeeds")
+    if (gh_api(base).get("default_branch") != branch
+            or gh_api(f"{base}/branches/{quote(branch, safe='')}")["commit"]["sha"] != sha):
+        raise RuntimeError("Default branch changed; rerun after the new CI succeeds")
     if change:
         response = gh_api(f"{base}/rulesets/{rule_id}" if current else f"{base}/rulesets",
                           method="PUT" if current else "POST", body=desired)

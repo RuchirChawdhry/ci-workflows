@@ -20,6 +20,10 @@ $ErrorActionPreference = 'Stop'
 $repoPath = (Resolve-Path -LiteralPath $Path).Path
 Push-Location -LiteralPath $repoPath
 try {
+    $root = git rev-parse --show-toplevel
+    if ($LASTEXITCODE -or ([IO.Path]::GetFullPath($root) -ne [IO.Path]::GetFullPath($repoPath))) {
+        throw 'Path must be the root of the intended Git checkout.'
+    }
     $head = git rev-parse HEAD
     if ($LASTEXITCODE) { throw 'Project must have an initial committed Git checkout.' }
     if (git status --porcelain) { throw 'Commit or reconcile local changes before provisioning.' }
