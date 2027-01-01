@@ -1,0 +1,64 @@
+name: SEO audit
+description: Audit public GitHub Pages or another HTTPS site against essential page and site SEO checks.
+inputs:
+  site-url:
+    description: Published HTTPS site base; inferred from caller GitHub repository when empty.
+    default: ''
+  max-pages:
+    description: Maximum pages to audit, including homepage (1–200).
+    default: '20'
+  indexnow-key:
+    description: Optional public IndexNow key to check against its live root file; no submissions.
+    default: ''
+  fail-on-error:
+    description: Fail the action for audit errors; false produces a report without failing on findings.
+    default: 'true'
+  report-path:
+    description: JSON report file path in caller workspace.
+    default: .artifacts/seo-audit/report.json
+  artifact-name:
+    description: Unique artifact name for the report in this run.
+    default: seo-audit
+outputs:
+  report-path:
+    description: Generated JSON report path.
+    value: ${{ steps.audit.outputs.report-path }}
+  errors:
+    description: Number of failed required checks.
+    value: ${{ steps.audit.outputs.errors }}
+  warnings:
+    description: Number of warnings.
+    value: ${{ steps.audit.outputs.warnings }}
+  pages-audited:
+    description: Number of pages attempted.
+    value: ${{ steps.audit.outputs.pages-audited }}
+runs:
+  using: composite
+  steps:
+    - name: Set up uv
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        version: latest-known
+        enable-cache: false
+        require-checksums: true
+    - name: Audit deployed site
+      id: audit
+      shell: bash
+      env:
+        SITE_URL: ${{ inputs.site-url }}
+        MAX_PAGES: ${{ inputs.max-pages }}
+        INDEXNOW_KEY: ${{ inputs.indexnow-key }}
+        FAIL_ON_ERROR: ${{ inputs.fail-on-error }}
+        REPORT_PATH: ${{ inputs.report-path }}
+      run: |
+        set -euo pipefail
+        uv run --no-project --python 3.14.7 python "$GITHUB_ACTION_PATH/audit.py" --site-url "$SITE_URL" --max-pages "$MAX_PAGES" --indexnow-key "$INDEXNOW_KEY" --fail-on-error "$FAIL_ON_ERROR" --report-path "$REPORT_PATH"
+    - name: Upload SEO report
+      if: always() && steps.audit.outputs.report-path != ''
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ steps.audit.outputs.report-path }}
+        if-no-files-found: error
+        include-hidden-files: true
+        retention-days: 14

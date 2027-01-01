@@ -1,0 +1,39 @@
+name: SEO audit smoke test
+
+on:
+  pull_request:
+    paths:
+      - actions/seo-audit/**
+      - tests/test_seo_audit.py
+      - .github/workflows/seo-audit-smoke.yml
+  push:
+    branches: [main]
+    paths:
+      - actions/seo-audit/**
+      - tests/test_seo_audit.py
+      - .github/workflows/seo-audit-smoke.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-slim
+    timeout-minutes: 8
+    steps:
+      - uses: $/actions/checkout
+      - uses: ./actions/seo-audit
+        id: seo
+        with:
+          site-url: https://ruchirchawdhry.github.io/
+          max-pages: '3'
+          fail-on-error: 'false'
+      - name: Verify actual audit outputs
+        shell: bash
+        env:
+          REPORT: ${{ steps.seo.outputs.report-path }}
+          AUDIT_ERRORS: ${{ steps.seo.outputs.errors }}
+          PAGES: ${{ steps.seo.outputs.pages-audited }}
+        run: |
+          uv run --no-project --python 3.14.7 python -c 'import json, os; r=json.load(open(os.environ["REPORT"],encoding="utf-8")); assert r["pages_attempted"] == int(os.environ["PAGES"]) == 3; assert r["counts"].get("error",0) == int(os.environ["AUDIT_ERRORS"]); assert any(x["rule"]=="page.title" and x["status"]=="pass" for x in r["findings"]); assert any(x["rule"]=="robots.file" and x["status"]=="pass" for x in r["findings"])'

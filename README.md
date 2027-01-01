@@ -46,6 +46,7 @@ Python workflows intentionally use **uv** throughout. This is an opinionated too
 
 | Action | Description | Docs |
 |---|---|---|
+| [seo-audit](actions/seo-audit/action.yml) | Audit published sites for SEO, crawlability and AI discovery | [Guide](docs/seo-audit.md) |
 | [pinterest-feed](actions/pinterest-feed/action.yml) | Generate branded portrait cards and validated RSS 2.0 feeds for Pinterest auto-publishing | [Guide](docs/pinterest-rss.md) |
 | [screenshots](actions/screenshots/action.yml) | Install ScreenOx, run screenshot scenarios, upload PNG evidence and open optional screenshot-only PR | [README](actions/screenshots/README.md) |
 | [capture-screenshot](actions/capture-screenshot/action.yml) | Capture foreground windows, accessibility trees, controls and menus via ScreenOx (WinApp only for optional UIA interactions) | [README](actions/capture-screenshot/README.md) |
