@@ -17,6 +17,11 @@ param(
     [ValidateRange(1,1800)][int] $WaitSeconds = 600
 )
 $ErrorActionPreference = 'Stop'
+if ($env:GITHUB_ACTIONS -eq 'true') { throw 'Repository provisioning is local-only.' }
+$login = gh api user --jq .login
+if ($LASTEXITCODE -or $login -ine ($Repository -split '/')[0]) {
+    throw 'Repository owner must be the authenticated gh user.'
+}
 $repoPath = (Resolve-Path -LiteralPath $Path).Path
 Push-Location -LiteralPath $repoPath
 try {
@@ -34,6 +39,7 @@ try {
     $code = $LASTEXITCODE
     if ($code -eq 0) {
         $existing = $meta | Out-String | ConvertFrom-Json
+        if ($existing.archived -or $existing.fork) { throw 'Refusing to reconcile archived or forked repositories.' }
         if ($existing.visibility -ine $Visibility) { throw 'Refusing to change existing visibility.' }
         if ($existing.default_branch -ne $branch) { throw 'Remote default branch differs.' }
         $remoteHead = gh api "repos/$Repository/branches/$branch" --jq .commit.sha
@@ -53,5 +59,9 @@ try {
         foreach ($name in $Check) { $argsList += @('--check', $name) }
         python @argsList
         if ($LASTEXITCODE) { throw 'Remote repository exists, but the CI/ruleset gate did not verify. Retry after fixing CI.' }
+    }
+    if ($Visibility -eq 'Public' -and $PSCmdlet.ShouldProcess($Repository, 'Configure and verify public repository settings')) {
+        python (Join-Path $PSScriptRoot 'repo_settings.py') $Repository --apply
+        if ($LASTEXITCODE) { throw 'Public settings need review; inspect the report before retrying.' }
     }
 } finally { Pop-Location }

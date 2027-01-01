@@ -27,3 +27,30 @@ For an initialized local project with a committed CI workflow, the companion Pow
 ```
 
 Use `-WhatIf` to preview creation and reconciliation. For eligible private repositories explicitly select Private. If the plan does not support rulesets, the wrapper reports the setup blocker, not success. New-Project remains local-only; invoke this wrapper at the authorized GitHub publication step.
+
+
+## Public repository defaults (local execution only)
+
+The provisioning wrapper additionally enables automatic deletion of merged head
+branches, branch-update suggestions, Discussions, and Sponsorships, and creates
+a Pages site with its publishing source set to GitHub Actions. It reads the
+settings back and fails if they do not match. A new Pages site still requires a
+working deployment workflow; a configured source is not proof of a working site.
+An existing branch-based Pages site is **never** switched automatically; review
+and verify the replacement deployment before migrating. Sponsorships enables
+the feature only; maintain an approved FUNDING.yml or inherited funding links
+separately. Existing long-lived or stacked PR branches need care before opting in.
+
+```powershell
+# Read-only plan, no writes
+python scripts/repo_settings.py RuchirChawdhry/example
+# Explicitly target an owned public repository
+python scripts/repo_settings.py RuchirChawdhry/example --apply
+python scripts/repo_settings.py RuchirChawdhry/example --verify
+```
+
+The public repository contains source code, not credentials. Run provisioning
+locally with authenticated gh; apply refuses GitHub Actions. The daily private-ci
+audit reads public settings and reports drift/unknowns without modifying repos.
+The default local-only New-Project scaffold remains separate from explicit
+publication. Never execute a moving remote script with admin credentials.
